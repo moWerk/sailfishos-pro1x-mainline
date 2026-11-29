@@ -157,6 +157,19 @@ stop_bridge() {
   bt_mods=""
 }
 
+# Call microphone: the headset mic (TX codec DMA 3, ADC2) when the card is in a Headset call
+# profile (the policy picks it on a jack with a mic), else the built-in DMIC (VA codec DMA 0).
+mic_va='VoiceMMode1 Capture Mixer VA_CODEC_DMA_TX_0'
+mic_hs='VoiceMMode1 Capture Mixer TX_CODEC_DMA_TX_3'
+txmix=$mic_va
+pick_mic() {
+  if pactl list cards 2>/dev/null | grep -q 'Active Profile: Voice Call (.*Headset'; then
+    txmix=$mic_hs
+  else
+    txmix=$mic_va
+  fi
+}
+
 voice_route() {
   local tx=$1 rx=$1 btrx=0 bttx=0
   [ "$1" = 1 ] && [ "$muted" = yes ] && tx=0 # in-call mute, see follow_mute
@@ -164,7 +177,14 @@ voice_route() {
     btrx=1; bttx=$tx; rx=0; tx=0
   fi
   amixer -q -c0 cset name='RX_CODEC_DMA_RX_0 Voice Mixer VoiceMMode1' "$rx"
-  amixer -q -c0 cset name='VoiceMMode1 Capture Mixer VA_CODEC_DMA_TX_0' "$tx"
+  pick_mic
+  if [ "$txmix" = "$mic_hs" ]; then
+    amixer -q -c0 cset name="$mic_va" 0
+  else
+    amixer -q -c0 cset name="$mic_hs" 0
+  fi
+  amixer -q -c0 cset name="$txmix" "$tx"
+  [ "$1" = 1 ] && echo "call mic: ${txmix##* }"
   amixer -q -c0 cset name='RT_PROXY_RX_1 Voice Mixer VoiceMMode1' "$btrx" 2>/dev/null
   amixer -q -c0 cset name='VoiceMMode1 Capture Mixer RT_PROXY_TX_1' "$bttx" 2>/dev/null
 }
@@ -196,9 +216,9 @@ follow_mute() {
   [ "$m" = "$mute_now" ] && return
   mute_now=$m
   if [ "$m" = yes ]; then
-    amixer -q -c0 cset name='VoiceMMode1 Capture Mixer VA_CODEC_DMA_TX_0' 0
+    amixer -q -c0 cset name="$txmix" 0
   else
-    amixer -q -c0 cset name='VoiceMMode1 Capture Mixer VA_CODEC_DMA_TX_0' 1
+    amixer -q -c0 cset name="$txmix" 1
   fi
   echo "microphone muted: $m"
 }
