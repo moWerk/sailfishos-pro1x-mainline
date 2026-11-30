@@ -12,6 +12,8 @@ October and November 2026. It is meant to be read and rewritten by someone with 
 experience, not merged as is. Every decision that was taken is written down here or in
 `notes/`; where something was guessed, the file says so.
 
+Joining the port with a coding agent, or reviewing it: start with [AGENTS.md](AGENTS.md) (layout, safety rules, triage, crash logs, build and install).
+
 ## State (updated 2026-11-11)
 
 **What changed on 2026-11-11**, all tested on the device by the author:
