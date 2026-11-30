@@ -1,0 +1,52 @@
+From 5c4a196883ce119d6e6326654f17a5f0c349ca00 Mon Sep 17 00:00:00 2001
+From: Mathieu <mlaparie@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 13:30:10 +0100
+Subject: [PATCH 29/29] gstreamer: Apply controls only to a request that is
+ queued
+
+queueRequest() moved the pending controls into each new request before
+it had buffers; a request dropped for lack of buffers took them along.
+The task tries several requests a frame, so most controls set while
+streaming never reached the camera: manual focus kept its first lens
+position, exposure compensation its first value (seen on the Pro1X:
+LensPosition logged by the IPA once, the lens never moving).
+
+(From the fxtec-pro1x-guix port, commit 45bd6f78, device/libcamera/af/0029; tested there on a Pro1-X.)
+---
+ src/gstreamer/gstlibcamerasrc.cpp | 13 +++++++------
+ 1 file changed, 7 insertions(+), 6 deletions(-)
+
+diff --git a/src/gstreamer/gstlibcamerasrc.cpp b/src/gstreamer/gstlibcamerasrc.cpp
+index 2c101b15..edc8b345 100644
+--- a/src/gstreamer/gstlibcamerasrc.cpp
++++ b/src/gstreamer/gstlibcamerasrc.cpp
+@@ -186,12 +186,6 @@ int GstLibcameraSrcState::queueRequest()
+ 	if (!request)
+ 		return -ENOMEM;
+ 
+-	/* Apply controls, set and read under lock_ from other threads */
+-	{
+-		GLibLocker locker(&lock_);
+-		controls_.applyControls(request);
+-	}
+-
+ 	std::unique_ptr<RequestWrap> wrap =
+ 		std::make_unique<RequestWrap>(std::move(request));
+ 
+@@ -217,6 +211,13 @@ int GstLibcameraSrcState::queueRequest()
+ 
+ 	{
+ 		GLibLocker locker(&lock_);
++		/*
++		 * The controls only now, set and read under lock_ from other
++		 * threads: a request dropped for lack of buffers took them
++		 * along, and most changes made while streaming were lost (the
++		 * task tries several requests a frame).
++		 */
++		controls_.applyControls(wrap->request_);
+ 		cam_->queueRequest(wrap->request_.get());
+ 		queuedRequests_.push(std::move(wrap));
+ 	}
+-- 
+2.56.0
+
