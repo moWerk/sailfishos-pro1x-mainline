@@ -1,0 +1,42 @@
+From 8763f79998111f4c283d3532a4f875d60bbd7f1a Mon Sep 17 00:00:00 2001
+From: Andrew Branson <andrew.branson@jolla.com>
+Date: Wed, 6 May 2026 19:58:10 +0200
+Subject: [PATCH] [camera] Avoid reopening while waiting for resources.
+ JB#64203
+
+Resource policy may grant active camera resources asynchronously while the
+camera is already loaded. The session was treating that pending grant as a
+reason to unload, causing an avoidable close/open cycle before preview
+startup.
+
+Keep the loaded pipeline in that narrow transition state and continue to
+ActiveState when resourcesGranted triggers applyState() again.
+
+Change-Id: Ib18e6ee684c029b35fbaf1013ed117f0d1bec642
+---
+ src/plugins/gstreamer/camerabin/camerabinsession.cpp | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/src/plugins/gstreamer/camerabin/camerabinsession.cpp b/src/plugins/gstreamer/camerabin/camerabinsession.cpp
+index 081cd991..513df4bf 100644
+--- a/src/plugins/gstreamer/camerabin/camerabinsession.cpp
++++ b/src/plugins/gstreamer/camerabin/camerabinsession.cpp
+@@ -821,7 +821,14 @@ void CameraBinSession::applyState()
+     }
+ 
+     if (!m_resourcePolicy.isResourcesGranted()) {
+-        m_transientState = QCamera::UnloadedState;
++        const bool waitingForActiveResources =
++                m_requestedState == QCamera::ActiveState
++                && m_acceptedState == QCamera::LoadedState
++                && m_transientState == QCamera::LoadedState
++                && m_status == QCamera::LoadedStatus;
++
++        if (!waitingForActiveResources)
++            m_transientState = QCamera::UnloadedState;
+     }
+ 
+     if (m_transientState < m_acceptedState) {
+-- 
+2.56.0
+
