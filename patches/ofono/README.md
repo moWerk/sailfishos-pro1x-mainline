@@ -110,3 +110,23 @@ ofono-upstream aa11d51a, 2026-11-17), unchanged. Without it, Attached stayed fal
 restart (and, as the survey found, after a GSM/LTE change) while the modem was registered on LTE:
 qx1050-imsd's IMS context failed with NotAttached and VoLTE was gone (seen 2026-11-30 13:24-13:26 on
 release 2). With release 3 the IMS connection came up again at 13:28:57.
+
+## Release 4 (2026-12-01): upstream qmimodem fixes since 2.12
+
+0037-0044 are unchanged upstream ofono commits (2.14 to 2.18), in upstream order:
+
+- 0037 ad2de57c "qmi: sms: Implement message ack", 0038 d5066b09 "Change SMS storage type to UIM":
+  the network expects an ack for "transfer route" messages; without it a message may come again.
+- 0039 2f6f9dd2 "qmi: netreg: Fix RAT detection" (wrong technology when the modem lists more than
+  one radio interface).
+- 0040-0043 030c5452, ffa3216f, c5496b67, e58e5473: SIM LockedPins, LockPin and ChangePin for
+  qmimodem (the Settings PIN controls had no backend).
+- 0044 b1f810f2 "radio-settings: Do not unconditionally try to enable unsupported modes".
+
+Build: applied in the tree, spec Release 4, Patch36-Patch43, new snapshot.
+
+Device result (2.12.0+git5-4, Vodafone DE, 7.3.6-qx1050): after install the modem stays online,
+registered on LTE and attached; the IMS context comes back through qx1050-imsd within 1.5 minutes,
+as after any ofono restart (the first IMS start after a restart fails with reason 231 and imsd
+retries). SimManager reports LockedPins (empty on an unlocked SIM). Not tested yet: SMS receive
+and send with the new ack and UIM storage, the PIN lock and change in Settings.

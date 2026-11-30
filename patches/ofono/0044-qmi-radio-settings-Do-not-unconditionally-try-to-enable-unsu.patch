@@ -1,0 +1,204 @@
+From b1f810f218a53706ac6ba8ac2e04a302365c2799 Mon Sep 17 00:00:00 2001
+From: Ivaylo Dimitrov <ivo.g.dimitrov.75@gmail.com>
+Date: Wed, 11 Dec 2024 17:16:33 +0200
+Subject: [PATCH] qmi: radio-settings: Do not unconditionally try to enable
+ unsupported modes
+
+At least the modem in Motorola Droid 4 errors out if anything else but GSM
+and UMTS bits are set when selecting preferred mode. That happens if 'any'
+mode is set.
+
+Fix that by querying supported modes and passing only those for 'any' mode.
+---
+ drivers/qmimodem/radio-settings.c | 111 +++++++++++++++++++++---------
+ 1 file changed, 77 insertions(+), 34 deletions(-)
+
+diff --git a/drivers/qmimodem/radio-settings.c b/drivers/qmimodem/radio-settings.c
+index cf0b747e..0a1d5622 100644
+--- a/drivers/qmimodem/radio-settings.c
++++ b/drivers/qmimodem/radio-settings.c
+@@ -21,6 +21,7 @@
+ struct settings_data {
+ 	struct qmi_service *nas;
+ 	struct qmi_service *dms;
++	unsigned int rat_mode_any;
+ };
+ 
+ static void get_system_selection_pref_cb(struct qmi_result *result,
+@@ -98,27 +99,22 @@ static void qmi_set_rat_mode(struct ofono_radio_settings *rs, unsigned int mode,
+ {
+ 	struct settings_data *data = ofono_radio_settings_get_data(rs);
+ 	struct cb_data *cbd = cb_data_new(cb, user_data);
+-	uint16_t pref = QMI_NAS_RAT_MODE_PREF_ANY;
++	uint16_t pref = 0;
+ 	struct qmi_param *param;
+ 
+ 	DBG("");
+ 
+-	switch (mode) {
+-	case OFONO_RADIO_ACCESS_MODE_ANY:
+-		pref = QMI_NAS_RAT_MODE_PREF_ANY;
+-		break;
+-	case OFONO_RADIO_ACCESS_MODE_GSM:
+-		pref = QMI_NAS_RAT_MODE_PREF_GSM;
+-		break;
+-	case OFONO_RADIO_ACCESS_MODE_UMTS:
+-		pref = QMI_NAS_RAT_MODE_PREF_UMTS;
+-		break;
+-	case OFONO_RADIO_ACCESS_MODE_LTE:
+-		pref = QMI_NAS_RAT_MODE_PREF_LTE;
+-		break;
+-	case OFONO_RADIO_ACCESS_MODE_LTE|OFONO_RADIO_ACCESS_MODE_GSM:
+-		pref = QMI_NAS_RAT_MODE_PREF_LTE|QMI_NAS_RAT_MODE_PREF_GSM;
+-		break;
++	if (mode == OFONO_RADIO_ACCESS_MODE_ANY)
++		pref = data->rat_mode_any;
++	else {
++		if (mode & OFONO_RADIO_ACCESS_MODE_GSM)
++			pref |= QMI_NAS_RAT_MODE_PREF_GSM;
++
++		if (mode & OFONO_RADIO_ACCESS_MODE_UMTS)
++			pref |= QMI_NAS_RAT_MODE_PREF_UMTS;
++
++		if (mode & OFONO_RADIO_ACCESS_MODE_LTE)
++			pref |= QMI_NAS_RAT_MODE_PREF_LTE;
+ 	}
+ 
+ 	param = qmi_param_new();
+@@ -136,40 +132,53 @@ static void qmi_set_rat_mode(struct ofono_radio_settings *rs, unsigned int mode,
+ 	l_free(cbd);
+ }
+ 
+-static void get_caps_cb(struct qmi_result *result, void *user_data)
++static unsigned int _update_available_rats(struct settings_data *rsd,
++					const struct qmi_dms_device_caps *caps)
+ {
+-	struct cb_data *cbd = user_data;
+-	ofono_radio_settings_available_rats_query_cb_t cb = cbd->cb;
+-	const struct qmi_dms_device_caps *caps;
+-	unsigned int available_rats;
+-	uint16_t len;
++	unsigned int available_rats = 0;
+ 	uint8_t i;
+ 
+-	DBG("");
+-
+-	if (qmi_result_set_error(result, NULL))
+-		goto error;
++	rsd->rat_mode_any = 0;
+ 
+-	caps = qmi_result_get(result, QMI_DMS_RESULT_DEVICE_CAPS, &len);
+-	if (!caps)
+-		goto error;
+-
+-	available_rats = 0;
+ 	for (i = 0; i < caps->radio_if_count; i++) {
+ 		switch (caps->radio_if[i]) {
+ 		case QMI_DMS_RADIO_IF_GSM:
+ 			available_rats |= OFONO_RADIO_ACCESS_MODE_GSM;
++			rsd->rat_mode_any |= QMI_NAS_RAT_MODE_PREF_GSM;
+ 			break;
+ 		case QMI_DMS_RADIO_IF_UMTS:
++			rsd->rat_mode_any |= QMI_NAS_RAT_MODE_PREF_UMTS;
+ 			available_rats |= OFONO_RADIO_ACCESS_MODE_UMTS;
+ 			break;
+ 		case QMI_DMS_RADIO_IF_LTE:
+ 			available_rats |= OFONO_RADIO_ACCESS_MODE_LTE;
++			rsd->rat_mode_any |= QMI_NAS_RAT_MODE_PREF_LTE;
+ 			break;
+ 		}
+ 	}
+ 
+-	CALLBACK_WITH_SUCCESS(cb, available_rats, cbd->data);
++	return available_rats;
++}
++
++static void get_caps_cb(struct qmi_result *result, void *user_data)
++{
++	struct cb_data *cbd = user_data;
++	struct ofono_radio_settings *rs = cbd->user;
++	struct settings_data *rsd = ofono_radio_settings_get_data(rs);
++	ofono_radio_settings_available_rats_query_cb_t cb = cbd->cb;
++	const struct qmi_dms_device_caps *caps;
++	uint16_t len;
++
++	DBG("");
++
++	if (qmi_result_set_error(result, NULL))
++		goto error;
++
++	caps = qmi_result_get(result, QMI_DMS_RESULT_DEVICE_CAPS, &len);
++	if (!caps)
++		goto error;
++
++	CALLBACK_WITH_SUCCESS(cb, _update_available_rats(rsd, caps), cbd->data);
+ 
+ 	return;
+ 
+@@ -187,6 +196,8 @@ static void qmi_query_available_rats(struct ofono_radio_settings *rs,
+ 	if (!rsd->dms)
+ 		goto error;
+ 
++	cbd->user = rs;
++
+ 	if (qmi_service_send(rsd->dms, QMI_DMS_GET_CAPS, NULL,
+ 					get_caps_cb, cbd, l_free) > 0)
+ 		return;
+@@ -196,6 +207,32 @@ error:
+ 	CALLBACK_WITH_FAILURE(cb, -1, data);
+ }
+ 
++static void get_rat_mode_any_cb(struct qmi_result *result, void *user_data)
++{
++	struct ofono_radio_settings *rs = user_data;
++	struct settings_data *rsd = ofono_radio_settings_get_data(rs);
++	const struct qmi_dms_device_caps *caps;
++	uint16_t len;
++
++	DBG("");
++
++	if (qmi_result_set_error(result, NULL))
++		goto error;
++
++	caps = qmi_result_get(result, QMI_DMS_RESULT_DEVICE_CAPS, &len);
++	if (!caps)
++		goto error;
++
++	_update_available_rats(rsd, caps);
++	ofono_radio_settings_register(rs);
++
++	return;
++
++error:
++	ofono_error("Failed to get RAT modes");
++	ofono_radio_settings_remove(rs);
++}
++
+ static int qmi_radio_settings_probev(struct ofono_radio_settings *rs,
+ 					unsigned int vendor, va_list args)
+ {
+@@ -205,6 +242,13 @@ static int qmi_radio_settings_probev(struct ofono_radio_settings *rs,
+ 
+ 	DBG("");
+ 
++	if (!qmi_service_send(dms, QMI_DMS_GET_CAPS, NULL,
++					get_rat_mode_any_cb, rs, NULL)) {
++		qmi_service_free(dms);
++		qmi_service_free(nas);
++		return -EIO;
++	}
++
+ 	data = l_new(struct settings_data, 1);
+ 	data->dms = dms;
+ 	data->nas = nas;
+@@ -229,7 +273,6 @@ static void qmi_radio_settings_remove(struct ofono_radio_settings *rs)
+ }
+ 
+ static const struct ofono_radio_settings_driver driver = {
+-	.flags		= OFONO_ATOM_DRIVER_FLAG_REGISTER_ON_PROBE,
+ 	.probev		= qmi_radio_settings_probev,
+ 	.remove		= qmi_radio_settings_remove,
+ 	.set_rat_mode	= qmi_set_rat_mode,
+-- 
+2.56.0
+
