@@ -1,7 +1,7 @@
 From 5c4a196883ce119d6e6326654f17a5f0c349ca00 Mon Sep 17 00:00:00 2001
 From: Mathieu <mlaparie@users.noreply.github.com>
 Date: Mon, 30 Nov 2026 13:30:10 +0100
-Subject: [PATCH 29/29] gstreamer: Apply controls only to a request that is
+Subject: [PATCH 30/30] gstreamer: Apply controls only to a request that is
  queued
 
 queueRequest() moved the pending controls into each new request before

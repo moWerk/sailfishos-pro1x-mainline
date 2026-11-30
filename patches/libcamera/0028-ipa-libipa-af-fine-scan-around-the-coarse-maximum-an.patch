@@ -1,0 +1,94 @@
+From ea708fcc4073a92a3bf5a58b6369b3061f3eeca8 Mon Sep 17 00:00:00 2001
+From: memeline <memeline@localhost>
+Date: Wed, 25 Nov 2026 17:29:50 +0100
+Subject: [PATCH 28/30] ipa: libipa: af: fine scan around the coarse maximum
+ and keep the true maximum
+
+The fine scan window was [p - p*fineRange, p + p*fineRange) taken after the
+coarse scan had already stepped back, so it lay below the coarse best p and
+long scans could never reach the codes just under p (on the Pro1-X the ~400
+of its infinity position). Scan best +- coarseStep instead, and let the lens
+settle (ignoreFrames) before the first fine sample: the coarse and fine
+scans ran in the same process() call and the fine scan's first point got
+the statistics of the overshoot position.
+
+afScan kept the last sample within 10 % of the previous one as the best,
+which walks down a broad, low-contrast peak (a landscape) toward near
+focus. Keep the largest variance and its position instead, and step on
+while within 10 % of it.
+---
+ src/ipa/libipa/af.cpp | 43 +++++++++++++++++++++++++++++++------------
+ 1 file changed, 31 insertions(+), 12 deletions(-)
+
+diff --git a/src/ipa/libipa/af.cpp b/src/ipa/libipa/af.cpp
+index fea5d0ba..bd53bd74 100644
+--- a/src/ipa/libipa/af.cpp
++++ b/src/ipa/libipa/af.cpp
+@@ -81,14 +81,30 @@ void AfAlgorithm::afCoarseScan(af::ActiveState &state)
+ 		return;
+ 
+ 	if (afScan(state, params_.coarseStep)) {
++		/*
++		 * Fine-scan the whole interval around the coarse maximum,
++		 * one coarse step to either side. A window of
++		 * [best - best * fineRange, best + best * fineRange] taken
++		 * after the lens was already moved back left the codes
++		 * just below the maximum unreachable on long scans (on the
++		 * Pro1-X, the ~400 where its infinity lies).
++		 */
++		uint32_t best = bestFocus_;
++
+ 		coarseCompleted_ = true;
+ 		state.maxVariance = 0;
+-		focus_ = state.focus -
+-			 (state.focus * params_.fineRange);
++		focus_ = best > params_.coarseStep ?
++			 best - params_.coarseStep : 0;
++		bestFocus_ = focus_;
+ 		state.focus = focus_;
+ 		previousVariance_ = 0;
+-		maxStep_ = std::clamp(focus_ + static_cast<uint32_t>((focus_ * params_.fineRange)),
+-				      0U, kMaxFocusSteps);
++		maxStep_ = std::min(best + params_.coarseStep, kMaxFocusSteps);
++		/*
++		 * The next statistics still belong to the lens position the
++		 * coarse scan stopped at: let the lens settle before the fine
++		 * scan takes its first sample.
++		 */
++		ignoreCounter_ = params_.ignoreFrames;
+ 	}
+ }
+ 
+@@ -196,18 +212,21 @@ bool AfAlgorithm::afScan(af::ActiveState &state, int min_step)
+ 		 * derivative. If the direction changes, it means we have
+ 		 * passed a maximum one step before.
+ 		 */
+-		if ((currentVariance_ - state.maxVariance) >=
+-		    -(state.maxVariance * 0.1)) {
++		/* Keep the true maximum, not the last acceptable sample. */
++		if (currentVariance_ > state.maxVariance) {
++			state.maxVariance = currentVariance_;
++			bestFocus_ = focus_;
++		}
++
++		if (currentVariance_ >= state.maxVariance * 0.9) {
+ 			/*
+-			 * Positive and zero derivative:
+-			 * The variance is still increasing. The focus could be
+-			 * increased for the next comparison. Also, the max variance
+-			 * and previous focus value are updated.
++			 * Still on the hill (within 10 % of the best so far):
++			 * step on. Comparing with the previous sample instead
++			 * let the "best" walk down a broad, low-contrast peak
++			 * such as a landscape, toward near focus.
+ 			 */
+-			bestFocus_ = focus_;
+ 			focus_ += min_step;
+ 			state.focus = focus_;
+-			state.maxVariance = currentVariance_;
+ 		} else {
+ 			/*
+ 			 * Negative derivative:
+-- 
+2.56.0
+
