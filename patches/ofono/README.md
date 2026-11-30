@@ -102,3 +102,11 @@ systemd-devel, dbus-glib-devel, libdbusaccess-devel, libdbuslogserver-dbus-devel
 ell/ell-devel 0.70 (dontbeevil OBS) and a sanitised linux/qrtr.h (__packed -> __attribute__((packed))),
 then `mb2 -t fxtec-qx1050-aarch64 --snapshot=<new name> build` (a target with snapshots only picks up
 changes in a new snapshot).
+
+## Release 3 (2026-11-30): a registered LTE modem counts as attached
+
+0036 is Michał Szczepaniak's "gprs: treat a registered LTE modem as attached" (VerdandiTeam/
+ofono-upstream aa11d51a, 2026-11-17), unchanged. Without it, Attached stayed false after an ofono
+restart (and, as the survey found, after a GSM/LTE change) while the modem was registered on LTE:
+qx1050-imsd's IMS context failed with NotAttached and VoLTE was gone (seen 2026-11-30 13:24-13:26 on
+release 2). With release 3 the IMS connection came up again at 13:28:57.

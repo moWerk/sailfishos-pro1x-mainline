@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Micha=C5=82=20Szczepaniak?= <m.szczepaniak.000@gmail.com>
+Date: Tue, 17 Nov 2026 11:57:24 +0000
+Subject: [PATCH] gprs: treat a registered LTE modem as attached
+
+On LTE the Attached property only followed the automatic default bearer
+context. A driver activates that context when the modem reports it, and
+qmimodem does so only on a WDS data system status change. If that
+indication arrives before the gprs atom is registered, or the context is
+deactivated later, Attached stays false for good: the context can't be
+activated again (NotAttached) and connman offers no mobile data, while
+the modem is registered and PS attached on LTE the whole time.
+
+Also report Attached when the driver says it is attached and registered,
+so a context can be activated the normal way through the driver.
+---
+ src/gprs.c | 18 ++++++------------
+ 1 file changed, 6 insertions(+), 12 deletions(-)
+
+diff --git a/src/gprs.c b/src/gprs.c
+index c528766..e027956 100644
+--- a/src/gprs.c
++++ b/src/gprs.c
+@@ -1616,23 +1616,17 @@ static void gprs_attached_update(struct ofono_gprs *gprs)
+ 	ofono_bool_t attached;
+ 	int status = gprs->status;
+ 
+-	if (on_lte(gprs))
+-		/*
+-		 * For LTE we attached status reflects successful context
+-		 * activation.
+-		 * Since we in gprs_netreg_update not even try to attach
+-		 * to GPRS if we are running on LTE, we can on some modems
+-		 * expect the gprs status to be unknown. That must not
+-		 * result in detaching...
+-		 */
+-		attached = have_active_contexts(gprs);
+-	else
+-		attached = gprs->driver_attached && L_IN_SET(status,
++	ofono_bool_t registered = gprs->driver_attached && L_IN_SET(status,
+ 			NETWORK_REGISTRATION_STATUS_REGISTERED,
+ 			NETWORK_REGISTRATION_STATUS_REGISTERED_SMS_EUTRAN,
+ 			NETWORK_REGISTRATION_STATUS_ROAMING,
+ 			NETWORK_REGISTRATION_STATUS_ROAMING_SMS_EUTRAN);
+ 
++	if (on_lte(gprs))
++		attached = have_active_contexts(gprs) || registered;
++	else
++		attached = registered;
++
+ 	if (attached == gprs->attached)
+ 		return;
+ 
+-- 
+2.56.0
+
