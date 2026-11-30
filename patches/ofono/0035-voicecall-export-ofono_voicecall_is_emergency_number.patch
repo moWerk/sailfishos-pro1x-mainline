@@ -1,0 +1,37 @@
+From: moWerk <mo@mowerk.net>
+Subject: [PATCH] voicecall: export ofono_voicecall_is_emergency_number
+
+Jolla's ofono exports this ("Since mer/1.27+git3") and SailfishOS's emergency
+location plugin (AML) links against it; without it the plugin fails to load
+on this ofono 2.12. Same signature and body as sailfishos/ofono.
+
+---
+ include/voicecall.h | 3 +++
+ src/voicecall.c     | 6 ++++++
+ 2 files changed, 9 insertions(+)
+--- a/include/voicecall.h	2026-10-26 21:26:10.000000000 +0000
++++ b/include/voicecall.h	2026-11-30 12:16:01.527859917 +0000
+@@ -169,6 +169,10 @@
+ 					int code, int index,
+ 					const struct ofono_phone_number *ph);
+ 
++/* Since mer/1.27+git3 */
++ofono_bool_t ofono_voicecall_is_emergency_number(struct ofono_voicecall *vc,
++						const char *number);
++
+ #ifdef __cplusplus
+ }
+ #endif
+--- a/src/voicecall.c	2026-10-26 21:26:10.000000000 +0000
++++ b/src/voicecall.c	2026-11-30 12:16:01.528184054 +0000
+@@ -4198,3 +4198,10 @@
+ 		break;
+ 	}
+ }
++
++/* Since mer/1.27+git3 */
++ofono_bool_t ofono_voicecall_is_emergency_number(struct ofono_voicecall *vc,
++							const char *number)
++{
++	return vc && number && is_emergency_number(vc, number);
++}

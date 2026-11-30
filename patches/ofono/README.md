@@ -86,3 +86,19 @@ Version 2.12.0+git5, Release 1, Patch20 = 0021, Patch21 = 0022; built in the 5.1
 Device result (2.12.0+git5-1, Vodafone DE): mobile data back at once after the restart; an
 `ims` context (APN ims, ipv6) activates with an address on rmnet_data1, the internet context
 stays up; `qx1050-imsd` brings it up on the modem's request (notes/volte.md).
+
+## Release 2 (2026-11-30): security fixes and one Jolla export
+
+0023-0034: the upstream security and bounds-check fixes from ofono 2.14 to 2.17 (CVE-2024-7543/7544/
+7546/7547, SMS/STK/USSD buffer checks, qmi sms out-of-bounds read, gdbus double free), unchanged
+upstream commits in upstream order. Stock SailfishOS's ofono 1.29 carries Jolla's backport of them;
+our 2.12 lacked them. 0035 exports ofono_voicecall_is_emergency_number() as Jolla's ofono does.
+That alone does not make Jolla's AML plugin load: it also needs ofono_dbg, ofono_devinfo_get_serial,
+ofono_modem_get_devinfo, ofono_phone_number_to_string and the voicecall filter API, which 2.12 lacks.
+
+Build: the patches are applied in the tree (mb2 skips %prep), spec Release 2, Patch22-Patch34. The
+fxtec-qx1050 target needed libwspcodec-devel, mobile-broadband-provider-info(-devel), rpm-devel,
+systemd-devel, dbus-glib-devel, libdbusaccess-devel, libdbuslogserver-dbus-devel, libglibutil-devel,
+ell/ell-devel 0.70 (dontbeevil OBS) and a sanitised linux/qrtr.h (__packed -> __attribute__((packed))),
+then `mb2 -t fxtec-qx1050-aarch64 --snapshot=<new name> build` (a target with snapshots only picks up
+changes in a new snapshot).

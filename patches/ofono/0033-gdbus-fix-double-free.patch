@@ -1,0 +1,25 @@
+From b58f5e552ba93179998edcff184fab78687fea2b Mon Sep 17 00:00:00 2001
+From: Colin Wee <cwee@tesla.com>
+Date: Sat, 5 Apr 2025 02:09:55 +0000
+Subject: [PATCH] gdbus: fix double free
+
+These are freed later in filter_data_free.
+---
+ gdbus/watch.c | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/gdbus/watch.c b/gdbus/watch.c
+index b60f650f..bba5e1d9 100644
+--- a/gdbus/watch.c
++++ b/gdbus/watch.c
+@@ -311,7 +311,6 @@ static void filter_data_call_and_free(struct filter_data *data)
+ 			cb->disc_func(data->connection, cb->user_data);
+ 		if (cb->destroy_func)
+ 			cb->destroy_func(cb->user_data);
+-		g_free(cb);
+ 	}
+ 
+ 	filter_data_free(data);
+-- 
+2.56.0
+
