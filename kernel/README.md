@@ -29,8 +29,8 @@ camera and sensors fixed on it, 7.4 when released.
 `build-kernel.sh <tree> <out>`: rootless podman, Debian trixie cross gcc, config = arm64
 defconfig + `pro1x.fragment` + `sfos.fragment` (copies from fxtec-pro1x-nixos, now owned
 here), checked line by line. Release name `7.3.0-qx1050` (`CONFIG_LOCALVERSION`).
-On the e15: `~/sailfish-build/qx1050-kernel/{linux,cfg,out-*}`, run with
-`BUILD_SLICE=build.slice`. Output = the layout `scripts/sfos-kernel-install.sh` takes
+On a build host: a tree with `linux`, `cfg` and `out-*` folders; `BUILD_SLICE=<systemd slice>`
+limits the build's resources. Output = the layout `scripts/sfos-kernel-install.sh` takes
 (the install scripts read the modules version from modules.tar since 2026-10-26).
 
 ## Boot and install (2026-10-29)

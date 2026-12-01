@@ -342,6 +342,9 @@ the NixOS boot directory and arms one SailfishOS boot through `sfos-boot-once.sh
   `sfos-7.3-k5` (c0625fdbf, v7.3.6 based, release name `7.3.6-qx1050`; packaged on the `k5`
   branch of kernel-adaptation-qx1050 as Release 5). k5 ran on the author's phone with a clean
   health check; no bundle has been published for it yet.
+- **`sfos-7.3-k6`** (k5 plus the IMX582 CSI-2 pixel rate, the MDSS AHB clock, QUSB2 tuning, the
+  DSI wait skip, CCI SCL clock stretching; kernel-adaptation-qx1050 branch `k6`, Release 6)
+  booted on the author's phone on 2026-12-01 with libcamera 0.8.0, clean health check.
 - **k2** (`sfos-7.3` at d6220747a): CPU cooling maps (thermal throttling), the PMIC RTC built
   in (right clock from boot), `audit=0`, vibration fix, USB file transfer (MTP), the boot no
   longer waits for Wi-Fi.
