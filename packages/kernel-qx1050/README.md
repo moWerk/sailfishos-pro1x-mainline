@@ -11,13 +11,16 @@ the initramfs hands over to `/sbin/preinit` (`initramfs/init-lvm`;
 `notes/lvm-encryption-plan.md`, step 1). Until then, run the script by hand after an
 install: `sh /var/lib/platform-updates/flash-bootimg.sh && reboot`.
 
+On the HADK image (since 2026-11-24) the kernel comes from kernel-adaptation-qx1050 and
+droid-hal-img-boot-qx1050 instead; this package stays a draft (AGENTS.md section 5).
+
 ## Build
 
     packages/kernel-qx1050/prepare-input.sh build/sfos-boot.img <modules.tar>
-    ~/sailfish/scripts/sfos-mb2-build.sh <port>/packages/kernel-qx1050
+    cd packages/kernel-qx1050 && mb2 -t <aarch64 target> build
 
 - `sfos-boot.img` comes from `scripts/build-bootimg.sh`.
-- `modules.tar` holds `lib/modules/7.3.0-qx1050/`, as the kernel build host writes it.
+- `modules.tar` holds `lib/modules/7.3.0-qx1050/`, as `kernel/build-kernel.sh` writes it.
 - Both go to `input/` (not in git).
 - Raise `Release` for every new build: the modules directory keeps the name
   `7.3.0-qx1050`, so the package version is what tells builds apart.

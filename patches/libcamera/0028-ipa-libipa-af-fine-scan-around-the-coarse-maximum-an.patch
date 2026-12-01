@@ -1,5 +1,5 @@
 From ea708fcc4073a92a3bf5a58b6369b3061f3eeca8 Mon Sep 17 00:00:00 2001
-From: memeline <memeline@localhost>
+From: moWerk <mo@mowerk.net>
 Date: Wed, 25 Nov 2026 17:29:50 +0100
 Subject: [PATCH 28/30] ipa: libipa: af: fine scan around the coarse maximum
  and keep the true maximum
