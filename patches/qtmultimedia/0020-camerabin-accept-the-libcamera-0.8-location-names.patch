@@ -1,0 +1,39 @@
+From: moWerk <mo@mowerk.net>
+Subject: [PATCH] camerabin: accept the libcamera 0.8 location names
+
+libcamera 0.8 removed the common prefix from enumerator names (upstream
+974102049a41 "libcamera: controls: Remove common enum prefix"), so the
+GStreamer device provider now reports api.libcamera.Location as "Front"
+and "Back" instead of "CameraLocationFront" and "CameraLocationBack".
+Patch 0002 only knew the old strings: both cameras became
+UnspecifiedPosition, the camera app had no front camera to switch to and
+opened whichever came first.
+
+Accept both spellings.
+
+Tested on the Pro1-X with libcamera 0.8.0-7: the camera app starts on
+the rear camera and switches to the front camera again.
+
+Disclosure: LLMGD-1 · origin O0 (diagnosed and written by the model; tested by the author in the camera app)
+LLMGD: v0.3; assurance=A1; flags=U; origin=O0; origin_headline=O0; scope=userspace; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ src/gsttools/qgstutils.cpp | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+--- a/src/gsttools/qgstutils.cpp
++++ b/src/gsttools/qgstutils.cpp
+@@ -613,9 +613,10 @@
+                         gint rotation = 0;
+                         if (props) {
+-                            // enum properties are strings ("CameraLocationFront"), older
+-                            // libcamera releases stored the plain integer
++                            // enum properties are strings: "CameraLocationFront" up to
++                            // libcamera 0.7, "Front" since 0.8 (common prefix removed);
++                            // older libcamera releases stored the plain integer
+                             if (const gchar *loc = gst_structure_get_string(props, "api.libcamera.Location"))
+-                                location = !g_strcmp0(loc, "CameraLocationFront") ? 0
+-                                         : !g_strcmp0(loc, "CameraLocationBack") ? 1 : 2;
++                                location = (!g_strcmp0(loc, "Front") || !g_strcmp0(loc, "CameraLocationFront")) ? 0
++                                         : (!g_strcmp0(loc, "Back") || !g_strcmp0(loc, "CameraLocationBack")) ? 1 : 2;
+                             else
+                                 gst_structure_get_int(props, "api.libcamera.Location", &location);
