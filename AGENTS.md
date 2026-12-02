@@ -18,7 +18,7 @@ SailfishOS components that expect Android HALs are replaced or patched.
 | Repository | What lives there |
 |---|---|
 | [moWerk/sailfishos-pro1x-mainline](https://github.com/moWerk/sailfishos-pro1x-mainline) (this one) | The bring-up history and everything that is not packaging: `notes/` (design and investigation notes, read these first for any subsystem), `patches/` (patch series for middleware packages: ofono, libcamera, qtmultimedia, connman, mce-plugin-libhybris, gst-plugins-good), `packages/` (sources of the port's own RPMs: sensors, voice call, GNSS, fingerprint, qrtr/rmtfs/tqftpserv, ...), `kernel/` (the exported kernel series and its status table), `scripts/` (rootfs, image and flash tools), `tools/` (test helpers), `initramfs/`, and an older copy of the device configuration in `droid-config-qx1050/`. Kernel bundles are published as prereleases here. |
-| [moWerk/linux-pro1x](https://github.com/moWerk/linux-pro1x) | The kernel tree: Linux 7.3 plus the Pro1-X series, one commit per feature. **This is the source of truth for the kernel**; `kernel/patches-7.3/` in this repo stops at 0081 and lacks the later commits. |
+| [moWerk/linux-pro1x](https://github.com/moWerk/linux-pro1x) | The kernel tree: the Pro1-X series on Linux 7.4-rc5 (branch `sfos-7.4`) and on 7.3 (`sfos-7.3`, `sfos-7.3-k6`), one commit per feature. **This is the source of truth for the kernel**; `kernel/patches-7.3/` in this repo stops at 0081 and lacks the later commits. |
 | [moWerk/kernel-adaptation-qx1050](https://github.com/moWerk/kernel-adaptation-qx1050) | Packages the kernel, modules and DTB (mainline HADK, kernel-adaptation-simplified). `linux` is a submodule pointing at linux-pro1x; `sfos-qx1050_defconfig` is the full config the phone runs. |
 | [moWerk/droid-hal-img-boot-qx1050](https://github.com/moWerk/droid-hal-img-boot-qx1050) | Packs the installed kernel and the hybris-initrd into a boot image the Pro1-X's Android bootloader (ABL) accepts (`qx1050-mkbootimg.sh`: Image.gz with the DTB appended, header v0, 4 KiB pages). |
 | [moWerk/droid-config-qx1050](https://github.com/moWerk/droid-config-qx1050) | Device configuration (sparse files: UCM, PulseAudio policy, mce, ngfd, udev, systemd units, helper scripts), patterns (package list) and kickstart. **Current copy** of the device configuration; the `droid-config-qx1050/sparse` folder in this repo is older and differs in about 30 files. |
@@ -277,7 +277,9 @@ the last lines, which are the ones you need. Filter the file afterwards.
 
 **Layout B, the prerelease bundles.** Published bundles:
 [pro1x-k2-2026-11-29](https://github.com/moWerk/sailfishos-pro1x-mainline/releases/tag/pro1x-k2-2026-11-29),
-[pro1x-k3-2026-11-30](https://github.com/moWerk/sailfishos-pro1x-mainline/releases/tag/pro1x-k3-2026-11-30)
+[pro1x-k3-2026-11-30](https://github.com/moWerk/sailfishos-pro1x-mainline/releases/tag/pro1x-k3-2026-11-30),
+[pro1x-k4-2026-12-02](https://github.com/moWerk/sailfishos-pro1x-mainline/releases/tag/pro1x-k4-2026-12-02)
+(kernel 7.4.0-rc5, replaces k3; `install-k4.sh`, `check-k4.sh`, `rollback-k4.sh`)
 and the add-on
 [pro1x-nfc-2026-11-29](https://github.com/moWerk/sailfishos-pro1x-mainline/releases/tag/pro1x-nfc-2026-11-29).
 Each is a tar with a `.sha256`; inside are `install-*.sh`, `check-*.sh`, `rollback-*.sh` and
@@ -336,15 +338,33 @@ the NixOS boot directory and arms one SailfishOS boot through `sfos-boot-once.sh
 | `packages/kernel-qx1050/flash-bootimg.sh` | B (draft) | the kernel update RPM's flash step (`packages/kernel-qx1050/README.md`): finds the running slot from `androidboot.slot_suffix`, checks the boot image magic and that it fits, keeps the old image as `/boot/sfos-boot.prev.img`, writes `boot<slot>`. Runs from preinit or by hand; the package is a draft |
 | `gnss-*.sh`, `qmi-loc-*.py`, `modem-bootcount.sh` | any | GNSS and modem diagnostics; print no coordinates |
 
-## 6. Where the state is (as of 2026-12-01)
+## 6. Where the state is (as of 2026-12-03)
 
-- **Kernel branches** in linux-pro1x: `sfos-7.3` (tip 20eba939c, the base of the k3 bundle) and
-  `sfos-7.3-k5` (c0625fdbf, v7.3.6 based, release name `7.3.6-qx1050`; packaged on the `k5`
-  branch of kernel-adaptation-qx1050 as Release 5). k5 ran on the author's phone with a clean
-  health check; no bundle has been published for it yet.
-- **`sfos-7.3-k6`** (k5 plus the IMX582 CSI-2 pixel rate, the MDSS AHB clock, QUSB2 tuning, the
-  DSI wait skip, CCI SCL clock stretching; kernel-adaptation-qx1050 branch `k6`, Release 6)
-  booted on the author's phone on 2026-12-01 with libcamera 0.8.0, clean health check.
+- **Kernel branches** in linux-pro1x:
+  - **`sfos-7.4`** (tip 7d6f2ea0dc90): the series rebased onto v7.4-rc5 (58 commits clean, 7
+    adapted, 8 dropped: seven are upstream in 7.4, the cpuidle late initcall has no job left
+    there), plus a camss follow-up and the headphone PA fix below. Packaged on the `k7.4`
+    branch of kernel-adaptation-qx1050 as 7.4.0 Release 0.2.rc5, with `VIDEO_QCOM_IRIS` off
+    (7.4's iris claims `qcom,qcm2290-venus`); the C binder driver is gone in 7.4 (nothing on the
+    image uses it; it matters only for Waydroid). Runs on the author's phone since 2026-12-02:
+    no failed units, modem, IMS, Wi-Fi, USB, venus, CPU idle states, a headset call and playback
+    after it. Not yet re-measured: sleep current and vmin. 7.4 is a release candidate.
+  - `sfos-7.3-k6` (tip d8ae75bb5): v7.3.6 based (`7.3.6-qx1050`), the k5 fixes plus the IMX582
+    CSI-2 pixel rate, the MDSS AHB clock, QUSB2 tuning, the DSI wait skip, CCI SCL clock
+    stretching; kernel-adaptation-qx1050 branch `k6`, Release 6. `sfos-7.3-k5` (c0625fdbf) is
+    its base, branch `k5`, Release 5; no bundle was published for either.
+  - `sfos-7.3` (tip e50e0ddd4; the k3 bundle was built at 20eba939c): the 7.3.0 line.
+  - The headphone PA fix (`7d6f2ea0dc90` on 7.4; `d8ae75bb5` and `e50e0ddd4` on the 7.3
+    branches, not run there): the pop fix switched the wcd937x HPH amplifiers from
+    `mute_stream` without tracking their state; 7.4 mutes a stream more than once, the class-H
+    counts went below zero and every output stayed silent after a call until a reboot.
+  - The 7.3.0 based kernels (k2, k3) carry the UFS deadlock between clock scaling and device
+    commands (hung-task panic), fixed upstream in 7.3.6 and 7.4: the probable cause of their
+    random freezes.
+- **k4** bundle (pro1x-k4-2026-12-02, published as a prerelease, replaces k3): kernel
+  7.4.0-rc5, QtMultimedia Release 21, the template's screen rotation default (the virtual
+  keyboard fix, found by dodoradio), `60-multimedia.conf` removed. Its kernel and QtMultimedia
+  run on the author's phone; the bundle itself is not yet installed in this form.
 - **k2** (`sfos-7.3` at d6220747a): CPU cooling maps (thermal throttling), the PMIC RTC built
   in (right clock from boot), `audit=0`, vibration fix, USB file transfer (MTP), the boot no
   longer waits for Wi-Fi.
@@ -353,39 +373,45 @@ the NixOS boot directory and arms one SailfishOS boot through `sfos-boot-once.sh
   SoundWire stream, after Jonathan Marek's series for wcd938x/wcd939x), the voice call helper
   0.1-11 (headset mic in calls), QtMultimedia release 19 (Jolla's playbin3 change: internet
   radio no longer stutters).
-- **Since k3, kernel (`sfos-7.3-k5`):** merge of v7.3.6; upstream fixes picked from 7.4: GPU
-  devfreq idle timestamp, msm scheduler priority inversion, q6asm PCM positions reset at
-  prepare, q6dsp-lpass-clocks driver data; WCN3950 Bluetooth debug logging off; wcd937x
-  SoundWire port switches per channel (own port of the wcd939x fix); Wi-Fi DT
+- **Since k3, kernel (`sfos-7.3-k5`, carried into 7.4):** merge of v7.3.6; upstream fixes
+  picked from 7.4: GPU devfreq idle timestamp, msm scheduler priority inversion, q6asm PCM
+  positions reset at prepare, q6dsp-lpass-clocks driver data; WCN3950 Bluetooth debug logging
+  off; wcd937x SoundWire port switches per channel (own port of the wcd939x fix); Wi-Fi DT
   `firmware-name = "qrb4210"` (board firmware metadata that carries the channel info);
   upstream's qrtr HELLO change reverted for now, keeping the port's own fix until it is tested
   over a series of cold boots.
 - **Since k3, userspace:** ofono Release 2 (upstream security fixes from 2.14 to 2.17, patches
-  0023 to 0034, and the emergency number export 0035) and Release 3 (0036, a registered LTE
-  modem counts as attached); libcamera 31 (0029 stale completion handler in libcamerasrc,
-  0030 pending controls such as autofocus triggers, focus windows and exposure compensation are no longer dropped (kabouik's fix), 0028 the far-focus autofocus
-  patch); droid-config-qx1050 drops the hybris template's `60-multimedia.conf` (its camerabin
-  settings were meant for droidcamsrc; without it the viewfinder is smoother and video runs
-  at 25 to 30 fps instead of about 15) and the template's ofono `noplugin.conf`.
+  0023 to 0034, and the emergency number export 0035), Release 3 (0036, a registered LTE
+  modem counts as attached) and Release 4 (upstream qmimodem fixes); libcamera 31 (0029 stale
+  completion handler in libcamerasrc, 0030 pending controls such as autofocus triggers, focus
+  windows and exposure compensation are no longer dropped (kabouik's fix), 0028 the far-focus
+  autofocus patch); droid-config-qx1050 drops the hybris template's `60-multimedia.conf` (its
+  camerabin settings were meant for droidcamsrc; without it the viewfinder is smoother and
+  video runs at 25 to 30 fps instead of about 15) and the template's ofono `noplugin.conf`,
+  switches Wi-Fi power save off while the display is on (`qx1050-displayqos`; router round
+  trip about 18 -> 2 ms) and keeps the template's portrait screen rotation default (without
+  it the virtual keyboard covered half the screen).
+- **Camera:** libcamera 0.8.0 (`patches/libcamera-0.8/`, Release 7.qx1050) on the author's
+  phone since 2026-12-01: zero-copy GPU import over the CAMSS PIX node (the RDI node ignores
+  the requested line stride; the simple pipeline left `planesCount` at 0), debayer 19.1
+  instead of 26.0 ms per frame at 1440x1080, the full 12 MP mode over PIX with the IMX582's
+  CSI-2 pixel rate, a frame duration fix. In the camera app since 2026-12-02 with QtMultimedia
+  Release 21 (0019 Jolla's reopen fix, 0020 the 0.8 location names "Front"/"Back"): main
+  camera at start, switching works.
 - **Open, worth contributing to:**
-  - Camera viewfinder and video frame rate, in progress: the RDI capture node ignores the
-    requested line stride, so the GPU debayer cannot import the buffer and copies every frame.
-    The PIX node honours a stride once libcamera actually passes it (the simple pipeline left
-    `planesCount` at 0) and the stride is a multiple of both 64 bytes and the 5-byte pixel group;
-    with that the import works and the debayer takes 21 instead of 26 ms per frame at
-    1440x1080. The full-resolution mode failed on PIX only because the IMX582 driver reported
-    its internal pixel clock instead of the CSI-2 rate. These changes sit on the libcamera 0.8
-    rebase and a kernel branch `sfos-7.3-k6`, not yet tested together on a phone.
-  - Autofocus is slow and sometimes drifts away from focus; a libcamera 0.8 rebase is pending
-    (upstream's exposure algorithm changed, so the port's exposure tuning needs redoing).
+  - Autofocus is slow and sometimes drifts away from focus.
+  - Exposure on 0.8 is tuned the upstream way (luminance target 0.2, derived, not yet measured
+    on a chart); 12 MP photo and video in the camera app on 0.8 not yet checked.
+  - One camera part misses its probe (-110) at random, still on 7.4; the retry timer binds it
+    40 s after boot, which can be after the camera app has started.
   - Video recording uses the built-in microphone with a headset plugged in.
   - The headset play/pause button (section 3).
   - ofono: Jolla's emergency location plugin still does not load (needs more of Jolla's ofono
-    API); check data attach after a GSM/LTE change on Release 3.
+    API); check data attach after a GSM/LTE change on Release 3 or 4.
   - A modem crash can reset the phone into 900e mode (`notes/modem-recovery-crash.md`).
   - Bluetooth sometimes fails to start at boot (error -84); the WCN3950 is not fully powered off when Bluetooth is off.
   - Fingerprint: match rate, the sensor interrupt (the daemon polls).
-  - The 7.4 rebase: drop patches that landed upstream (`kernel/HANDOVER.md` marks them).
+  - Sleep current and vmin on 7.3.6 and 7.4 (`notes/sleep.md` has the 7.3.0 figures).
   - The README's own "Not done yet" row.
 
 ## 7. Contributing back

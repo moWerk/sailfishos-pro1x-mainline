@@ -1,6 +1,18 @@
 # Pro1-X kernel series on v7.3: what each patch is, and what it would take upstream
 
-For whoever picks this up. Branch `qx1050-7.3` (see README.md), the series in `patches-7.3/` (68 patches) on v7.3.
+**Note (2026-12-03):** the source of truth for the kernel is
+[linux-pro1x](https://github.com/moWerk/linux-pro1x), branches `sfos-7.3` (v7.3), `sfos-7.3-k6`
+(v7.3.6) and `sfos-7.4` (v7.4-rc5). This table covers the exported series `patches-7.3/`
+(0001-0081; 0001-0016 under their names, 0017-0022 have no row of their own and are
+described in their patch headers); later commits are only in linux-pro1x, named on their commits. On `sfos-7.4`
+(58 commits applied clean, 7 adapted, 8 dropped), for the rows below: 0055 (ufs-qcom lane
+clocks) is upstream as f07317a8d57f and dropped; 0038 (the cpuidle-psci late
+initcall) is dropped as no longer needed (7.4's driver defers its probe until the power
+domains exist); 0054 (the q6afe vote handle) is reduced to the devote case, upstream now keeps
+the handle itself; 0076 moved the RT proxy port indices to 205/206 (upstream took 153/154).
+
+For whoever picks this up. Branch `sfos-7.3` in linux-pro1x (earlier
+`qx1050-7.3`), the series in `patches-7.3/` (81 patches) on v7.3.
 Status labels: **upstream** (already in mainline, dropped), **upstreamable** (a real
 hardware enable, needs the listed work), **SFOS-only** (a workaround for SailfishOS
 userspace, fix that userspace instead), **out-of-tree** (someone else's unmerged series).

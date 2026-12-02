@@ -1,8 +1,10 @@
 # libcamera 0.8.0 for the Pro1-X (Release 7.qx1050)
 
 The 0.7.2 series in `../libcamera/` rebased onto upstream v0.8.0, plus the zero-copy work of
-2026-12-01. Runs on the author's phone since 2026-12-01 with kernel k6 (linux-pro1x
-`sfos-7.3-k6`); the camera app itself is not yet tested on it.
+2026-12-01. Runs on the author's phone since 2026-12-01, first with kernel k6 (linux-pro1x
+`sfos-7.3-k6`), since 2026-12-02 with 7.4.0-rc5 (`sfos-7.4`). In the camera app since
+2026-12-02 with QtMultimedia Release 21 (`../qtmultimedia/`, 0020 is needed for 0.8's
+location names): starts on the main camera, switching to the front camera works.
 
 Files: `0001-0031` (`git format-patch v0.8.0..`), `libcamera.spec` (Version 0.8.0, Release
 7.qx1050, `-Dipas=softisp`), `imx582.yaml` and `s5k4h7.yaml` (installed to

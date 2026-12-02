@@ -1,6 +1,13 @@
 # Flashable images
 
-Status 2026-10-30: **drafts, nothing built or flashed yet.** The scripts are
+Status 2026-12-03: **built and in use.** The LVM image was built with these scripts and
+installed on a second Pro1-X on 2026-11-19; since then it is updated in place, not reflashed,
+by the kernel bundles published as prereleases in this repository (AGENTS.md section 5):
+pro1x-k2-2026-11-29 and pro1x-k3-2026-11-30 were installed there, pro1x-k4-2026-12-02
+(kernel 7.4.0-rc5) is the current one. The author's own phone runs the
+HADK image instead (AGENTS.md section 1).
+
+Status 2026-10-30 (kept for the record): drafts, nothing built or flashed yet. The scripts are
 `scripts/make-flashable-image.sh` and `scripts/flash-pro1x-sfos.sh`; the layout they
 produce is in `notes/lvm-encryption-plan.md`.
 
@@ -64,9 +71,10 @@ the remaining list to the author.
 
 ## Open points
 
-- Nothing here has been run.
+- Nothing here has been run. (2026-10-30; since 2026-11-19 see the status at the top.)
 - The first build needs `sudo` on the host (the author runs it; the script is staged in
   `scripts/`).
 - Whether a stage 2 rootfs boots unchanged on the LVM path (fstab, `/home`, the first-boot
   wizard) has to be checked once.
-- Kernel updates after flashing come through `packages/kernel-qx1050`.
+- Kernel updates after flashing come through `packages/kernel-qx1050`. (2026-10-30 plan; in
+  practice the kernel bundles do it, see the status at the top.)
