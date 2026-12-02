@@ -1,0 +1,43 @@
+From bf00320c044272f3166d5dc99e4ff944903e5364 Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Tue, 1 Dec 2026 00:11:26 +0100
+Subject: [PATCH 30/31] pipeline: simple: Pass the requested stride to
+ multi-planar video nodes
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The stride the software ISP prefers is put into planes[0].bpl, but
+planesCount stays 0, so V4L2VideoDevice sends num_planes = 0 for a
+multi-planar node and the driver never sees the stride. Qualcomm CAMSS
+reads the requested bytesperline only for the planes the caller names
+and returns its default.
+
+Set planesCount to 1 when a stride is requested.
+
+Disclosure: LLMGD-0 · origin O0 (the model traced it through the CAMSS try_fmt on the device; not yet built)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O0; origin_headline=O0; scope=userspace; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ src/libcamera/pipeline/simple/simple.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index 58103f37..c8761e2a 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -1680,6 +1680,12 @@ int SimplePipelineHandler::configure(Camera *camera, CameraConfiguration *c)
+ 	if (data->swIsp_)
+ 		requested_bpl = data->swIsp_->preferredInputStride(videoFormat.toPixelFormat(), pipeConfig->captureSize);
+ 	captureFormat.planes[0].bpl = requested_bpl;
++	/*
++	 * A multi-planar video node only sees the plane formats up to
++	 * planesCount; with the default of 0 the requested stride is dropped.
++	 */
++	if (requested_bpl)
++		captureFormat.planesCount = 1;
+ 
+ 	ret = video->setFormat(&captureFormat);
+ 	if (ret)
+-- 
+2.56.0
+

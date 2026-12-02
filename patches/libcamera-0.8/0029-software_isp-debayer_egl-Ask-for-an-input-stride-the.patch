@@ -1,0 +1,61 @@
+From 4ef8f5885d9d7b54ce66b17ce9ae1319673919af Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Tue, 1 Dec 2026 00:04:40 +0100
+Subject: [PATCH 29/31] software_isp: debayer_egl: Ask for an input stride the
+ capture driver keeps
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The preferred input stride was aligned to 256 bytes. Qualcomm CAMSS can
+only honour a stride that holds whole pixel groups and rounds 4096 up to
+4100 for packed 10-bit Bayer, which is no longer a multiple of 64, so the
+EGL DMABuf import still fails and every frame is uploaded.
+
+Align the stride to the least common multiple of 64 bytes (the GPU pitch)
+and the format's pixel group size. Tested on SM6115 with v4l2-ctl: the
+CAMSS PIX node keeps 4160 (3264 wide), 2560 (1984), 5120 (4000) and 2240
+(1632) exactly.
+
+Disclosure: LLMGD-0 · origin O0 (the model measured the driver's rounding on the device and wrote it; not yet built)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O0; origin_headline=O0; scope=userspace; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ src/libcamera/software_isp/debayer_egl.cpp | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/src/libcamera/software_isp/debayer_egl.cpp b/src/libcamera/software_isp/debayer_egl.cpp
+index fa358dda..3506c917 100644
+--- a/src/libcamera/software_isp/debayer_egl.cpp
++++ b/src/libcamera/software_isp/debayer_egl.cpp
+@@ -9,6 +9,7 @@
+ 
+ #include "debayer_egl.h"
+ 
++#include <numeric>
+ #include <algorithm>
+ #include <assert.h>
+ #include <memory>
+@@ -395,7 +396,19 @@ DebayerEGL::strideAndFrameSize(const PixelFormat &outputFormat, const Size &size
+ uint32_t DebayerEGL::preferredInputStride(const PixelFormat &inputFormat, const Size &size)
+ {
+ 	const PixelFormatInfo &info = PixelFormatInfo::info(inputFormat);
+-	return info.stride(size.width, 0, 256);
++	/*
++	 * The input is imported into EGL as a DMABuf, which needs a pitch
++	 * that is a multiple of 64 bytes (freedreno). A capture driver can
++	 * also only honour a stride that holds whole pixel groups (5 bytes
++	 * for packed 10-bit Bayer, 3 for 12-bit) and rounds anything else
++	 * up, which breaks the 64-byte alignment again (Qualcomm CAMSS:
++	 * 4096 becomes 4100). Align to both.
++	 */
++	unsigned int group = info.planes[0].bytesPerGroup ? info.planes[0].bytesPerGroup : 1;
++	unsigned int align = std::lcm(64u, group);
++	unsigned int stride = info.stride(size.width, 0, 1);
++
++	return (stride + align - 1) / align * align;
+ }
+ 
+ void DebayerEGL::setShaderVariableValues(eGLImage &eglImageIn, const DebayerParams &params)
+-- 
+2.56.0
+

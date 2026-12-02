@@ -1,0 +1,148 @@
+From a9d652b487e3a344eacddcbe33a5242bccbb5867 Mon Sep 17 00:00:00 2001
+From: fxtec-pro1x-guix <mlaparie@users.noreply.github.com>
+Date: Sun, 8 Nov 2026 14:01:41 +0100
+Subject: [PATCH 17/31] simple: raise the vertical blanking for longer
+ exposures
+
+The soft IPA took the exposure range from the sensor at configure time
+and never wrote V4L2_CID_VBLANK, so no exposure could be longer than one
+frame at the mode's default blanking: 10.4 ms on the Pro1x's IMX582 1080p
+mode (vertical blanking 70 of up to 64420 lines), asked or automatic, in
+the dark as well (measured with libcamerasrc, 2026-11-02).
+
+With a VBLANK control, the longest exposure becomes the one at the
+default blanking plus the blanking's headroom (each line of blanking
+adds a line of exposure), at most 1 s; the automatic exposure stops at
+66 ms so the viewfinder keeps 15 frames a second; each frame's blanking
+is raised just enough for its exposure.  The pipeline handler writes
+VBLANK before the exposure (a priority delayed control).
+
+Ours (fxtec-pro1x-guix), on top of moWerk's 0012 and 0017.
+
+[rebase to v0.8.0: the soft IPA AGC moved to libipa (AgcAlgorithm). The
+extended limit goes into agc::Session::maxExposureTime and the ExposureTime
+control's maximum; the 66 ms automatic limit is the default of the AGC's
+maximum frame duration, so an application's FrameDurationLimits can lift it.
+VBLANK is still written from the exposure as before, not from libipa's
+frameContext.vblank.]
+---
+ src/ipa/softisp/ipa_context.h            |  9 ++++
+ src/ipa/softisp/softisp.cpp              | 60 ++++++++++++++++++++++++
+ src/libcamera/pipeline/simple/simple.cpp |  3 ++
+ 3 files changed, 72 insertions(+)
+
+diff --git a/src/ipa/softisp/ipa_context.h b/src/ipa/softisp/ipa_context.h
+index 77b31eb7..d45da10c 100644
+--- a/src/ipa/softisp/ipa_context.h
++++ b/src/ipa/softisp/ipa_context.h
+@@ -33,6 +33,15 @@ namespace ipa::softisp {
+ 
+ struct IPASessionConfiguration {
+ 	ipa::agc::Session agc;
++	struct {
++		/*
++		 * The sensor's vertical blanking, raised with the exposure:
++		 * exposureAtDef is the longest exposure at the default blanking
++		 * vblankDef; each line of blanking adds one line of exposure.
++		 */
++		bool present;
++		int32_t vblankMin, vblankMax, vblankDef, exposureAtDef;
++	} vblank;
+ 	struct {
+ 		std::optional<uint8_t> level;
+ 	} black;
+diff --git a/src/ipa/softisp/softisp.cpp b/src/ipa/softisp/softisp.cpp
+index 566f34d0..f0e0a65d 100644
+--- a/src/ipa/softisp/softisp.cpp
++++ b/src/ipa/softisp/softisp.cpp
+@@ -219,6 +219,58 @@ int IPASoftIsp::configure(const IPAConfigInfo &configInfo, ControlInfoMap *ipaCo
+ 			return ret;
+ 	}
+ 
++	/*
++	 * Longer exposures than one frame of the mode's default blanking: the
++	 * frame grows with the exposure (V4L2_CID_VBLANK, written before the
++	 * exposure).  Without this the IMX582's 1080p mode never exposed
++	 * longer than 10.4 ms, in the dark as well.  Manual exposures may go
++	 * up to the blanking's limit (at most 1 s); the automatic exposure up
++	 * to 66 ms, 15 frames a second, unless the application asks for
++	 * longer frames (FrameDurationLimits).
++	 */
++	auto &agcSession = context_.configuration.agc;
++	const auto vblankIt = context_.sensorControls.find(V4L2_CID_VBLANK);
++	if (vblankIt != context_.sensorControls.end() &&
++	    agcSession.lineDuration > utils::Duration(0)) {
++		auto &vb = context_.configuration.vblank;
++		vb.vblankMin = vblankIt->second.min().get<int32_t>();
++		vb.vblankMax = vblankIt->second.max().get<int32_t>();
++		vb.vblankDef = vblankIt->second.def().get<int32_t>();
++		vb.exposureAtDef = static_cast<int32_t>(agcSession.maxExposureTime /
++							agcSession.lineDuration);
++		if (vb.vblankMax > vb.vblankDef) {
++			const utils::Duration &lineDuration = agcSession.lineDuration;
++			const int32_t linesPerSecond =
++				static_cast<int32_t>(1.0s / lineDuration);
++			const int32_t lines66ms =
++				static_cast<int32_t>(66ms / lineDuration);
++			const int32_t exposureMax =
++				std::min(vb.exposureAtDef + (vb.vblankMax - vb.vblankDef),
++					 linesPerSecond);
++			const int32_t exposureMaxAuto =
++				std::max(vb.exposureAtDef, std::min(lines66ms, exposureMax));
++			vb.present = true;
++
++			agcSession.maxExposureTime = exposureMax * lineDuration;
++
++			/* The automatic exposure stops at the frame duration limit. */
++			auto &agcState = context_.activeState.agc;
++			agcState.maxFrameDuration =
++				std::clamp<utils::Duration>(exposureMaxAuto * lineDuration,
++							    agcSession.minFrameDuration,
++							    agcSession.maxFrameDuration);
++
++			ControlInfo &exposureTime = context_.ctrlMap[&controls::ExposureTime];
++			exposureTime = ControlInfo(exposureTime.min(),
++						   static_cast<int32_t>(agcSession.maxExposureTime.get<std::micro>()),
++						   exposureTime.def());
++
++			LOG(IPASoftIsp, Debug)
++				<< "Exposure up to " << exposureMax << " lines with VBLANK, auto up to "
++				<< exposureMaxAuto << " lines";
++		}
++	}
++
+ 	const auto &agc = context_.configuration.agc;
+ 	if (hadSession && previousAgc.lineDuration > utils::Duration(0) &&
+ 	    agc.lineDuration > utils::Duration(0)) {
+@@ -310,6 +362,14 @@ void IPASoftIsp::processStats(const uint32_t frame,
+ 	ControlList ctrls(context_.sensorControls);
+ 	agc::prepareControls(ctrls, context_.camHelper.get(),
+ 			     frameContext.agc.exposure, frameContext.agc.gain);
++	const auto &vb = context_.configuration.vblank;
++	if (vb.present) {
++		/* A frame just long enough for the exposure, never shorter than the default. */
++		int32_t vblank = vb.vblankDef +
++				 std::max(0, static_cast<int32_t>(frameContext.agc.exposure) -
++						     vb.exposureAtDef);
++		ctrls.set(V4L2_CID_VBLANK, std::clamp(vblank, vb.vblankMin, vb.vblankMax));
++	}
+ 
+ 	ControlList lensCtrls(context_.lensControls);
+ 	if (context_.afEnabled &&
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index 2e3a9e49..9f7a284c 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -577,6 +577,9 @@ SimpleCameraData::SimpleCameraData(SimplePipelineHandler *pipe,
+ 		{ V4L2_CID_ANALOGUE_GAIN, { delays.gainDelay, false } },
+ 		{ V4L2_CID_EXPOSURE, { delays.exposureDelay, false } },
+ 	};
++	/* Written first, so a longer exposure fits in its frame (soft IPA). */
++	if (sensor_->controls().count(V4L2_CID_VBLANK))
++		params[V4L2_CID_VBLANK] = { delays.vblankDelay, true };
+ 	delayedCtrls_ = std::make_unique<DelayedControls>(sensor_->device(), params);
+ 
+ 	LOG(SimplePipeline, Debug)
+-- 
+2.56.0
+

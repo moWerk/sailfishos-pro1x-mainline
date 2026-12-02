@@ -1,0 +1,55 @@
+From 9c7a3517b54b85b3c0b024038ae90a35b5f3cf8b Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Barnab=C3=A1s=20P=C5=91cze?=
+ <barnabas.pocze@ideasonboard.com>
+Date: Fri, 20 Nov 2026 20:51:47 +0100
+Subject: [PATCH 25/31] gstreamer: Disconnect request completion signal
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The request completion signal must be disconnected when the camera is
+disassociated from the gstreamer state. Otherwise, if the same `Camera` is
+opened and used again, the signal handler might be called on the stale
+(potentially already freed) state, which will either be a use-after-free,
+or a potential assertion failure when the front of the (stale)
+`queuedRequests_` is accessed.
+
+This is because the signals of a `Camera` are shared between all users,
+and they are not automatically disconnected when `release()`d, etc.
+So great care must be taken not to leave "dangling" receivers on signals.
+
+So disconnect the signal in `gst_libcamera_src_close()`, the opposite
+operation of `gst_libcamera_src_open()`, where the signal is connected.
+
+Note that this issue only occurs if the same `Camera` object is used, which
+in the gstreamer element implies that the `CameraManager` must stay alive
+between the close and reopen steps, possibly by having another camera that
+is streaming in the meantime, or even just holding on to buffers.
+
+Closes: https://gitlab.freedesktop.org/camera/libcamera/-/work_items/377
+Fixes: d1d1348228d5 ("gst: libcamerasrc: Implement initial streaming")
+Signed-off-by: Barnabás Pőcze <barnabas.pocze@ideasonboard.com>
+Reviewed-by: Laurent Pinchart <laurent.pinchart@ideasonboard.com>
+Reviewed-by: Kieran Bingham <kieran.bingham@ideasonboard.com>
+Tested-by: Kieran Bingham <kieran.bingham@ideasonboard.com>
+(cherry picked from commit 81244e732d28d13bb061d0ddf916d946d2da6813)
+---
+ src/gstreamer/gstlibcamerasrc.cpp | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/gstreamer/gstlibcamerasrc.cpp b/src/gstreamer/gstlibcamerasrc.cpp
+index 380abcaa..f4a6cbf7 100644
+--- a/src/gstreamer/gstlibcamerasrc.cpp
++++ b/src/gstreamer/gstlibcamerasrc.cpp
+@@ -984,6 +984,8 @@ gst_libcamera_src_close(GstLibcameraSrc *self)
+ 				    ("libcamera::Camera.release() failed: %s", g_strerror(-ret)));
+ 	}
+ 
++	state->cam_->requestCompleted.disconnect(state);
++
+ 	state->cam_.reset();
+ 	state->cm_.reset();
+ }
+-- 
+2.56.0
+

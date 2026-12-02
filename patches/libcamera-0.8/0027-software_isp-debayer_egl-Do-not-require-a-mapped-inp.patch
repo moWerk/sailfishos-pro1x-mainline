@@ -1,0 +1,46 @@
+From 23d7f4096d75621f5f1f5af52c4950c2829ab52e Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Mon, 30 Nov 2026 23:50:51 +0100
+Subject: [PATCH 27/31] software_isp: debayer_egl: Do not require a mapped
+ input without a stats update
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+When the input buffer is imported into EGL directly and the frame
+carries no stats update, nothing maps the buffer, and processFrame()
+was called with inMapped.value() on an empty optional, which aborts.
+Finish the stats frame without a mapping in that case.
+
+The path was never taken while the DMABuf import always failed; with a
+stride the GPU accepts it is.
+
+Disclosure: LLMGD-0 · origin O0 (found by a research agent, written by the model; not yet run)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O0; origin_headline=O0; scope=userspace; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ src/libcamera/software_isp/debayer_egl.cpp | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/src/libcamera/software_isp/debayer_egl.cpp b/src/libcamera/software_isp/debayer_egl.cpp
+index ced1bb36..fa358dda 100644
+--- a/src/libcamera/software_isp/debayer_egl.cpp
++++ b/src/libcamera/software_isp/debayer_egl.cpp
+@@ -678,7 +678,14 @@ void DebayerEGL::process(uint32_t frame, FrameBuffer *input, FrameBuffer *output
+ 		inDmaSyncer.emplace(input->planes()[0].fd, DmaSyncer::SyncType::Read);
+ 		inMapped.emplace(input, MappedFrameBuffer::MapFlag::Read);
+ 	}
+-	stats_->processFrame(frame, 0, inMapped.value());
++	/*
++	 * Without a stats update on a directly imported buffer nothing is
++	 * mapped; the stats still have to finish the frame for the IPA.
++	 */
++	if (inMapped)
++		stats_->processFrame(frame, 0, inMapped.value());
++	else
++		stats_->finishFrame(frame, 0);
+ 	inDmaSyncer.reset();
+ 
+ 	egl_.syncOutput();
+-- 
+2.56.0
+

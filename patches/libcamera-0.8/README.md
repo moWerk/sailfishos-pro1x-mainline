@@ -1,0 +1,56 @@
+# libcamera 0.8.0 for the Pro1-X (Release 7.qx1050)
+
+The 0.7.2 series in `../libcamera/` rebased onto upstream v0.8.0, plus the zero-copy work of
+2026-12-01. Runs on the author's phone since 2026-12-01 with kernel k6 (linux-pro1x
+`sfos-7.3-k6`); the camera app itself is not yet tested on it.
+
+Files: `0001-0031` (`git format-patch v0.8.0..`), `libcamera.spec` (Version 0.8.0, Release
+7.qx1050, `-Dipas=softisp`), `imx582.yaml` and `s5k4h7.yaml` (installed to
+`share/libcamera/ipa/softisp/`). Build as for 0.7.2 (`packages/libcamera-qx1050/README.md`):
+patches applied in the tree, `mb2 -t <target> --snapshot=<new name> build`.
+
+## What changed against the 0.7.2 series
+
+- 26 of the 29 patches carried over. Upstream renamed `src/ipa/simple` to `src/ipa/softisp` and
+  moved the exposure algorithm to libipa; the patches that keep exposure, colour and focus over
+  a camera restart (0017) and raise VBLANK for long exposures (0018) were ported onto upstream's
+  new AGC state.
+- Dropped: 0012 (manual gain, exposure time and EV are upstream now; EV is now 2^EV over +-8,
+  so the camera app's EV steps look stronger) and the exposure loop tuning 0020/0026 (that loop
+  no longer runs). Exposure is tuned the upstream way in `imx582.yaml`:
+  `relativeLuminanceTarget: 0.2` (derived from the old target, a 128 grey at 130; not yet
+  measured on the chart) and an `AeExposureMode` that raises the exposure time to the 66 ms
+  automatic cap before any gain, as the old `preferExposure` did.
+- The EGL leak fixes are upstream in 0.8.0. Autofocus for the software ISP is not, so the whole
+  autofocus stack carries over unchanged.
+
+## Zero-copy GPU import (0027-0030, 2026-12-01)
+
+The GPU debayer copied every frame because the raw buffer could not be imported into EGL: the
+CAMSS RDI output ignores the requested line stride (frame mode, 5000 bytes for 4000 pixels).
+
+- 0028: on Qualcomm CAMSS, search the VFE PIX path first; it is line based and honours the
+  stride. The RDI paths stay the fallback.
+- 0029: ask for a stride that is a multiple of both 64 bytes (EGL pitch) and the 5-byte group of
+  packed RAW10; CAMSS rounds anything else up to a whole group (4096 became 4100).
+- 0030: the simple pipeline set the stride but left `planesCount` at 0, so the multi-planar
+  video node never saw it. Upstream bug.
+- 0027: the EGL debayer called `inMapped.value()` on a directly imported frame without a stats
+  update, which aborts; it finishes the stats frame without a mapping instead.
+
+With kernel k6 (the IMX582 now reports its CSI-2 pixel rate, so the PIX path also takes the
+full 4000x3000 mode), measured headless on the phone: rear viewfinder 1440x1080 debayer
+19.1 ms per frame instead of 26.0 (0.7.2 over RDI), front camera 18.4 ms, 12 MP frames from
+`cam`, no import failure.
+
+## 0031: frame duration of frames without statistics
+
+The software ISP produces statistics on every fourth frame. libipa's AGC computed the frame
+duration of the others from the minimum frame duration, so three frames in four reported
+14.8 ms at a 66 ms exposure. Now the longer of the minimum and the frame's exposure time:
+40 of 40 frames report 66 ms. Upstream bug.
+
+## Upstream candidates
+
+0028 (PIX preference, as an option for CAMSS), 0029, 0030 and 0031 are general fixes; nothing
+has been sent.

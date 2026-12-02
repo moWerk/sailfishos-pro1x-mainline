@@ -1,0 +1,48 @@
+From f5b5d1448b70446351f1c2ba2560ae8d3d9302db Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Wed, 2 Dec 2026 06:25:06 +0100
+Subject: [PATCH 31/31] ipa: libipa: agc: Keep the exposure in the frame
+ duration of frames without statistics
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+When process() runs without statistics it computed the frame duration
+from minFrameDuration alone. The software ISP produces statistics only
+on every fourth frame, so three frames in four reported a FrameDuration
+of 14.8 ms at an exposure of 66 ms (IMX582 on the Pro1-X; the sensor's
+VBLANK was 66 ms all along).
+
+Use the longer of the minimum frame duration and the frame's exposure
+time, as the statistics path does.
+
+Disclosure: LLMGD-0 · origin O0 (found from device metadata and written by the model; not yet built)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O0; origin_headline=O0; scope=userspace; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ src/ipa/libipa/agc.cpp | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/ipa/libipa/agc.cpp b/src/ipa/libipa/agc.cpp
+index 182dd738..4850257b 100644
+--- a/src/ipa/libipa/agc.cpp
++++ b/src/ipa/libipa/agc.cpp
+@@ -724,7 +724,15 @@ void AgcAlgorithm::process(const agc::Session &session, agc::ActiveState &state,
+ 			   ControlList &metadata)
+ {
+ 	if (!params) {
+-		processFrameDuration(session, frameContext, frameContext.minFrameDuration);
++		/*
++		 * Without statistics the exposure from prepare() still
++		 * applies, so the frame is at least that long. The software
++		 * ISP delivers statistics only on some frames, and the
++		 * others reported the minimum frame duration.
++		 */
++		processFrameDuration(session, frameContext,
++				     std::max<utils::Duration>(frameContext.minFrameDuration,
++							       session.lineDuration * frameContext.exposure));
+ 		fillMetadata(session, frameContext, metadata);
+ 		return;
+ 	}
+-- 
+2.56.0
+

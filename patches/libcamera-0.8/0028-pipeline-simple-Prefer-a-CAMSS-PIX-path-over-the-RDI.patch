@@ -1,0 +1,76 @@
+From 8881cb7148cd98db3652b469753f7c768d883136 Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Mon, 30 Nov 2026 23:50:51 +0100
+Subject: [PATCH 28/31] pipeline: simple: Prefer a CAMSS PIX path over the RDI
+ paths
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+On Qualcomm CAMSS the breadth-first search reaches the CSID's RDI
+outputs first and picks rdi0. The RDI write masters run in frame mode
+and ignore the stride libcamera asks for (5120 requested, 5000 given at
+4000x3000 RAW10), so the GPU software ISP cannot import the buffer and
+copies every frame. The VFE PIX path writes line by line with the
+requested stride (tested on SM6115 with v4l2-ctl: 5120 accepted at
+1984x1080 SRGGB10).
+
+Search links into entities named *_pix first; the RDI paths remain the
+fallback when there is no PIX path.
+
+Disclosure: LLMGD-0 · origin O0 (the model wrote it after measuring both paths on the device; not yet built)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O0; origin_headline=O0; scope=userspace; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ src/libcamera/pipeline/simple/simple.cpp | 36 ++++++++++++++++++------
+ 1 file changed, 27 insertions(+), 9 deletions(-)
+
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index 749be538..58103f37 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -537,15 +537,33 @@ SimpleCameraData::SimpleCameraData(SimplePipelineHandler *pipe,
+ 			}
+ 		}
+ 
+-		for (const MediaPad *pad : pads) {
+-			for (MediaLink *link : pad->links()) {
+-				MediaEntity *next = link->sink()->entity();
+-				if (visited.find(next) == visited.end()) {
+-					queue.push({ next, link->sink() });
+-
+-					Entity e{ entity, supportsRouting, sinkPad, pad, link };
+-					parents.insert({ next, e });
+-				}
++		/*
++		 * Qualcomm CAMSS: the VFE's PIX path writes lines with the stride
++		 * the video node asks for, the RDI paths write whole frames
++		 * without any stride. Only the former lets the GPU software ISP
++		 * import the raw buffer without a copy, so queue the links into
++		 * *_pix entities first, across all source pads (the CSID has
++		 * one source pad per path); the RDI paths stay as a fallback.
++		 */
++		std::vector<std::pair<const MediaPad *, MediaLink *>> links;
++		for (const MediaPad *pad : pads)
++			for (MediaLink *link : pad->links())
++				links.emplace_back(pad, link);
++
++		std::stable_partition(links.begin(), links.end(),
++				      [](const std::pair<const MediaPad *, MediaLink *> &l) {
++					      const std::string &n = l.second->sink()->entity()->name();
++					      return n.size() > 4 &&
++						     n.compare(n.size() - 4, 4, "_pix") == 0;
++				      });
++
++		for (const auto &[pad, link] : links) {
++			MediaEntity *next = link->sink()->entity();
++			if (visited.find(next) == visited.end()) {
++				queue.push({ next, link->sink() });
++
++				Entity e{ entity, supportsRouting, sinkPad, pad, link };
++				parents.insert({ next, e });
+ 			}
+ 		}
+ 	}
+-- 
+2.56.0
+
