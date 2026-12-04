@@ -233,12 +233,13 @@ A hang can stop the phone before the journal reaches the storage. Stream instead
 computer, unbuffered, straight into a file:
 
 ```sh
-ssh -t defaultuser@192.168.2.15 "devel-su sh -c 'dmesg -w'" > pro1x-dmesg-$(date +%s).log
+ssh -t defaultuser@192.168.215.16 "devel-su sh -c 'dmesg -w'" > pro1x-dmesg-$(date +%s).log
 # or, if root login with a key is set up on your phone:
-ssh root@192.168.2.15 'dmesg -w' > pro1x-dmesg-$(date +%s).log
+ssh root@192.168.215.16 'dmesg -w' > pro1x-dmesg-$(date +%s).log
 ```
 
-`192.168.2.15` is SailfishOS's USB developer mode address; use the Wi-Fi address otherwise.
+`192.168.215.16` is the USB developer mode address since the droid-config of 2026-12-04 (older images:
+SailfishOS's default `192.168.2.15`); use the Wi-Fi address otherwise.
 Developer mode gives ssh as `defaultuser` with the password set in Settings; root is reached
 with `devel-su`. Root login over ssh exists only where someone installed a key for it (the
 image script can add one for a first-boot check and says to remove it before handing the
