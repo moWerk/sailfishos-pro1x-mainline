@@ -1,4 +1,4 @@
-# libcamera 0.8.0 for the Pro1-X (Release 7.qx1050)
+# libcamera 0.8.0 for the Pro1-X (Release 8.qx1050)
 
 The 0.7.2 series in `../libcamera/` rebased onto upstream v0.8.0, plus the zero-copy work of
 2026-12-01. Runs on the author's phone since 2026-12-01, first with kernel k6 (linux-pro1x
@@ -7,7 +7,7 @@ The 0.7.2 series in `../libcamera/` rebased onto upstream v0.8.0, plus the zero-
 location names): starts on the main camera, switching to the front camera works.
 
 Files: `0001-0031` (`git format-patch v0.8.0..`), `libcamera.spec` (Version 0.8.0, Release
-7.qx1050, `-Dipas=softisp`), `imx582.yaml` and `s5k4h7.yaml` (installed to
+8.qx1050, `-Dipas=softisp`), `imx582.yaml` and `s5k4h7.yaml` (installed to
 `share/libcamera/ipa/softisp/`). Build as for 0.7.2 (`packages/libcamera-qx1050/README.md`):
 patches applied in the tree, `mb2 -t <target> --snapshot=<new name> build`.
 
@@ -20,9 +20,12 @@ patches applied in the tree, `mb2 -t <target> --snapshot=<new name> build`.
 - Dropped: 0012 (manual gain, exposure time and EV are upstream now; EV is now 2^EV over +-8,
   so the camera app's EV steps look stronger) and the exposure loop tuning 0020/0026 (that loop
   no longer runs). Exposure is tuned the upstream way in `imx582.yaml`:
-  `relativeLuminanceTarget: 0.2` (derived from the old target, a 128 grey at 130; not yet
-  measured on the chart) and an `AeExposureMode` that raises the exposure time to the 66 ms
-  automatic cap before any gain, as the old `preferExposure` did.
+  `relativeLuminanceTarget: 0.14` and an `AeExposureMode` that raises the exposure time to 33 ms
+  (30 fps), then the gain to 4, then the exposure time to the 66 ms automatic cap, then the gain.
+  Release 8 (2026-12-05): the first derived target, 0.2, overexposed in daylight (washed out
+  photos, sky clipped); 0.14 was judged much better in the camera app, on both cameras. The
+  33 ms step gives the same daylight brightness as exposure first up to 66 ms at 30 instead of
+  20 fps. Not yet measured on the chart.
 - The EGL leak fixes are upstream in 0.8.0. Autofocus for the software ISP is not, so the whole
   autofocus stack carries over unchanged.
 

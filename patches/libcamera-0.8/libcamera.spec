@@ -1,7 +1,7 @@
 Name:       libcamera
 Summary:    A library to support complex camera ISPs
 Version:    0.8.0
-Release:    7.qx1050
+Release:    8.qx1050
 License:    LGPLv2+
 URL:        https://libcamera.org
 Source:     %{name}-%{version}.tar.bz2

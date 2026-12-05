@@ -38,16 +38,20 @@ algorithms:
       contrast: 1.1
   - Agc:
       # libcamera 0.8 runs libipa's mean-luminance AGC; the 0.7 keys (target, speed, maxStep,
-      # preferExposure) are gone. relativeLuminanceTarget is the mean linear luminance: the
-      # old target (1.5 of 5 linear histogram bins, a 128 grey at 130) works out to about 0.2
-      # (derived, not yet measured on the chart; upstream default 0.16 is a third of a stop darker).
-      relativeLuminanceTarget: 0.2
-      # Exposure time first, up to the 66 ms automatic cap, gain only after it (the old
-      # preferExposure). The helper clamps both to what the sensor allows.
+      # preferExposure) are gone. relativeLuminanceTarget is the mean linear luminance.
+      # 0.2 (derived from the 0.7 target) overexposed in daylight: a backlit dusk scene settled at
+      # a mean of 136/255 with the sky clipped, photos looked washed out. 0.14 on 2026-12-05,
+      # judged "much better" by the author in the camera app (sky kept, 1 % clipped instead of
+      # 4-8 %). Upstream default 0.16.
+      relativeLuminanceTarget: 0.14
+      # Exposure time up to 33 ms first (30 fps viewfinder), then gain up to 4, then exposure up
+      # to the 66 ms automatic cap, then gain. Against exposure first up to 66 ms: the same image
+      # brightness in daylight (33 ms + gain 1.5 instead of 50 ms + gain 1.0, measured 2026-12-05)
+      # at 30 instead of 20 fps. The helper clamps both to what the sensor allows.
       AeExposureMode:
         Normal:
-          exposureTime: [ 66000, 66000 ]
-          gain: [ 1.0, 16.0 ]
+          exposureTime: [ 33000, 33000, 66000, 66000 ]
+          gain: [ 1.0, 4.0, 4.0, 16.0 ]
   # Contrast autofocus (libipa hill climbing on the software ISP sharpness value); the
   # imx582 has the dw9800 lens, the s5k4h7 is fixed focus.
   - Af:

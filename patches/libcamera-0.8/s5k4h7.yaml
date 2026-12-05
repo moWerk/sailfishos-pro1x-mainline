@@ -13,5 +13,5 @@ algorithms:
   #         ccm: [ 1, 0, 0,  0, 1, 0,  0, 0, 1 ]
   - Adjust:
   - Agc:
-      # Same derivation as imx582.yaml; not measured on this sensor yet.
-      relativeLuminanceTarget: 0.2
+      # As imx582.yaml: 0.2 washed out selfies in daylight, 0.14 judged much better (2026-12-05).
+      relativeLuminanceTarget: 0.14
