@@ -1,0 +1,148 @@
+From 07ce8a1952031f452898fc85f15ba79c7932b958 Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Sat, 5 Dec 2026 16:31:10 +0100
+Subject: [PATCH] ipa: libipa: af: refocus only on a steady scene, and check a
+ kept focus
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Continuous focus in video lost focus on a pan and did not find it again,
+and a video started blurred until a high-contrast subject came along
+(2026-12-05, daylight and dusk, two videos):
+
+- While the camera moves, the sharpness follows the scene, not the lens.
+  A local refocus started during the pan settled on a random position,
+  took its low sharpness as the new reference and never rescanned.
+  After a loss, wait until two measurements agree within 10 % (at most
+  12 measurements, about 1.5 s), then refocus. The settling replaces
+  the debounce of the ignored frames.
+- A blurred scene is flat around the lens position, so noise makes a
+  peak anywhere in the local window. Accept a local refocus only if its
+  best sharpness is at least 15 % above the window's first sample,
+  otherwise scan the whole range.
+- The focus carried over a camera restart (photo to video) kept
+  "stable" with no reference, so its first, possibly blurred, frame
+  became the reference. Check it with a local refocus instead.
+
+Headless on the Pro1-X: 120 frames at 1440x1080 and at 1920x1080 scan
+and settle as before. In the camera app (author, indoors): focus is found
+in all situations tried, near and far, in video after pans and in photo;
+sometimes after about 2 s.
+
+Disclosure: LLMGD-1 · origin O1 (author reported the video focus failures, the model wrote the change from the code; tested by the author in the camera app)
+LLMGD: v0.3; assurance=A1; flags=U; origin=O1; origin_headline=O1; scope=libcamera; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ src/ipa/libipa/af.cpp | 61 ++++++++++++++++++++++++++++++++++++++++---
+ src/ipa/libipa/af.h   |  6 +++++
+ 2 files changed, 63 insertions(+), 4 deletions(-)
+
+diff --git a/src/ipa/libipa/af.cpp b/src/ipa/libipa/af.cpp
+index bd53bd74..45fa511c 100644
+--- a/src/ipa/libipa/af.cpp
++++ b/src/ipa/libipa/af.cpp
+@@ -136,6 +136,18 @@ void AfAlgorithm::afFineScan(af::ActiveState &state)
+ 				restart(state);
+ 				return;
+ 			}
++			/*
++			 * A blurred scene is flat around the lens position: noise
++			 * makes a "peak" anywhere in the window. A real peak
++			 * stands clearly above the window's first sample.
++			 */
++			if (state.maxVariance < localFirstVariance_ * 1.15) {
++				LOG(Af, Debug) << "Local refocus found no clear peak ("
++					       << state.maxVariance << " vs "
++					       << localFirstVariance_ << "), full scan";
++				restart(state);
++				return;
++			}
+ 			LOG(Af, Debug) << "Local refocus at " << state.focus;
+ 		}
+ 		state.stable = true;
+@@ -212,6 +224,9 @@ bool AfAlgorithm::afScan(af::ActiveState &state, int min_step)
+ 		 * derivative. If the direction changes, it means we have
+ 		 * passed a maximum one step before.
+ 		 */
++		if (localScan_ && focus_ == localStart_)
++			localFirstVariance_ = currentVariance_;
++
+ 		/* Keep the true maximum, not the last acceptable sample. */
+ 		if (currentVariance_ > state.maxVariance) {
+ 			state.maxVariance = currentVariance_;
+@@ -385,13 +400,51 @@ void AfAlgorithm::process(af::ActiveState &state, double variance)
+ 	currentVariance_ = variance;
+ 
+ 	if (!state.stable) {
++		refocusPending_ = false;
+ 		afCoarseScan(state);
+ 		afFineScan(state);
+-	} else {
+-		if (afIsOutOfFocus(state))
++		return;
++	}
++
++	/*
++	 * Focus was lost: while the camera moves (a pan) the sharpness
++	 * follows the scene, not the lens, and a scan then settles on a
++	 * random position. Wait until two measurements in a row agree
++	 * within 10 % (at most 12 measurements, about 1.5 s), then refocus.
++	 */
++	if (refocusPending_) {
++		const bool steady = settleVariance_ > 0 &&
++				    std::abs(currentVariance_ / settleVariance_ - 1.0) < 0.1;
++		settleVariance_ = currentVariance_;
++		if (steady || ++settleCount_ >= 12) {
++			LOG(Af, Debug) << "Scene steady after " << settleCount_
++				       << " measurements, refocusing";
++			refocusPending_ = false;
++			/* The settling replaced the debounce of afReset() */
++			ignoreCounter_ = 0;
+ 			afReset(state);
+-		else
+-			afIgnoreFrameReset();
++		}
++		return;
++	}
++
++	/*
++	 * A focus carried over a camera restart has no reference yet (its
++	 * sharpness is not comparable between modes): check it with a
++	 * local refocus instead of taking the first frame as in focus.
++	 */
++	if (state.maxVariance == 0) {
++		LOG(Af, Debug) << "Focus kept over a restart, checking it";
++		ignoreCounter_ = 0;
++		afReset(state);
++		return;
++	}
++
++	if (afIsOutOfFocus(state)) {
++		refocusPending_ = true;
++		settleCount_ = 0;
++		settleVariance_ = currentVariance_;
++	} else {
++		afIgnoreFrameReset();
+ 	}
+ }
+ 
+diff --git a/src/ipa/libipa/af.h b/src/ipa/libipa/af.h
+index 180ef82d..ec7ae82d 100644
+--- a/src/ipa/libipa/af.h
++++ b/src/ipa/libipa/af.h
+@@ -80,6 +80,12 @@ private:
+ 	/* A local refocus scan is running, from localStart_ */
+ 	bool localScan_ = false;
+ 	uint32_t localStart_ = 0;
++	/* Sharpness at localStart_, the first sample of a local refocus */
++	double localFirstVariance_ = 0.0;
++	/* Focus was lost: wait for a steady scene before refocusing */
++	bool refocusPending_ = false;
++	uint32_t settleCount_ = 0;
++	double settleVariance_ = 0.0;
+ 	/* Scan parameters */
+ 	af::Parameters params_;
+ };
+-- 
+2.56.0
+

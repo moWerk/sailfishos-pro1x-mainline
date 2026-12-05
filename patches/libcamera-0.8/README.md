@@ -1,4 +1,4 @@
-# libcamera 0.8.0 for the Pro1-X (Release 8.qx1050)
+# libcamera 0.8.0 for the Pro1-X (Release 9.qx1050)
 
 The 0.7.2 series in `../libcamera/` rebased onto upstream v0.8.0, plus the zero-copy work of
 2026-12-01. Runs on the author's phone since 2026-12-01, first with kernel k6 (linux-pro1x
@@ -6,8 +6,8 @@ The 0.7.2 series in `../libcamera/` rebased onto upstream v0.8.0, plus the zero-
 2026-12-02 with QtMultimedia Release 21 (`../qtmultimedia/`, 0020 is needed for 0.8's
 location names): starts on the main camera, switching to the front camera works.
 
-Files: `0001-0031` (`git format-patch v0.8.0..`), `libcamera.spec` (Version 0.8.0, Release
-8.qx1050, `-Dipas=softisp`), `imx582.yaml` and `s5k4h7.yaml` (installed to
+Files: `0001-0032` (`git format-patch v0.8.0..`), `libcamera.spec` (Version 0.8.0, Release
+9.qx1050, `-Dipas=softisp`), `imx582.yaml` and `s5k4h7.yaml` (installed to
 `share/libcamera/ipa/softisp/`). Build as for 0.7.2 (`packages/libcamera-qx1050/README.md`):
 patches applied in the tree, `mb2 -t <target> --snapshot=<new name> build`.
 
@@ -54,6 +54,17 @@ The software ISP produces statistics on every fourth frame. libipa's AGC compute
 duration of the others from the minimum frame duration, so three frames in four reported
 14.8 ms at a 66 ms exposure. Now the longer of the minimum and the frame's exposure time:
 40 of 40 frames report 66 ms. Upstream bug.
+
+## 0032: continuous focus in video (Release 9, 2026-12-05)
+
+In video the focus was lost on a pan and not found again, and a video started blurred until a
+high-contrast subject came along. Three changes in libipa's Af: after a loss, wait until the
+sharpness is steady (two measurements within 10 %, at most about 1.5 s) before refocusing, since
+a scan during a pan settles anywhere; accept a local refocus only if its peak is 15 % above the
+window's first sample (a blurred scene is flat), otherwise scan the whole range; and check a focus
+carried over a camera restart (photo to video) instead of taking its first frame as the
+reference. Author's test in the camera app: focus found in every situation tried, near and far,
+in video and photo, sometimes after about 2 s.
 
 ## Upstream candidates
 
