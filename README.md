@@ -128,7 +128,7 @@ overlay draws `splash.ppm` on `/dev/fb0` with busybox `fbsplash` and never holds
 For the LVM and bring-up images:
 
 1. Draw a 1080x2160 image (portrait; for a landscape design rotate it 90° before export).
-   The default is `initramfs/splash/horizon-sailfish-portrait-memeline-73.png` (GIMP source:
+   The default is `initramfs/splash/horizon-sailfish-portrait-memeline-74.png` (GIMP source:
    the `.xcf` next to it).
 2. Build the initramfs: `scripts/build-initramfs.sh busybox` takes the default image,
    `SPLASH=my.png` another one (PNG, BMP or PPM; converted with ImageMagick), `SPLASH=`

@@ -2,7 +2,7 @@
 # Build the SailfishOS bring-up initramfs: busybox (static, aarch64) + initramfs/init.
 #   build-initramfs.sh /path/to/static/busybox [out.cpio.gz]
 # SPLASH=image (1080x2160; PNG, BMP or PPM) is the boot splash init draws on fb0; default
-# initramfs/splash/horizon-sailfish-portrait-memeline-73.png, SPLASH= for none. Needs ImageMagick (magick).
+# initramfs/splash/horizon-sailfish-portrait-memeline-74.png, SPLASH= for none. Needs ImageMagick (magick).
 # The staged tree is build/initramfs; the archive goes to build/sfos-initramfs.cpio.gz.
 # INIT=initramfs/init-lvm selects the LVM init (notes/lvm-encryption-plan.md); it needs
 # LVM_SYSROOT=<dir>, an aarch64 SailfishOS tree with usr/sbin/lvm, e2fsck and their libraries
@@ -47,7 +47,7 @@ fi
 # RESCUE=1 builds the rescue image: init-lvm sees /rescue and starts a shell on USB instead
 # of booting (VG active, nothing mounted).
 [ "${RESCUE:-0}" = 1 ] && : > build/initramfs/rescue
-SPLASH=${SPLASH-initramfs/splash/horizon-sailfish-portrait-memeline-73.png}
+SPLASH=${SPLASH-initramfs/splash/horizon-sailfish-portrait-memeline-74.png}
 [ -z "$SPLASH" ] || magick "$SPLASH" -background black -alpha remove -depth 8 ppm:build/initramfs/splash.ppm
 (cd build/initramfs && find . | cpio -o -H newc 2>/dev/null | gzip -9) > "$out"
 ls -l "$out"
