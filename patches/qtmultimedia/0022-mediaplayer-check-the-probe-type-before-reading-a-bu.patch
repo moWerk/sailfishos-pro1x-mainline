@@ -1,0 +1,61 @@
+From 0b47dd8608de9e04a4229c44c55bebc2603d84b0 Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Tue, 8 Dec 2026 00:56:40 +0100
+Subject: [PATCH 22/22] mediaplayer: check the probe type before reading a
+ buffer or event, Release 23
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+handleVideoResolutionTagProbe() (playbin3 support, JB#21820) runs for
+events and buffers and called both gst_pad_probe_info_get_event() and
+gst_pad_probe_info_get_buffer() each time. Each accessor asserts on the
+other type, so every video frame logged a GStreamer-CRITICAL ("assertion
+'info->type & GST_PAD_PROBE_TYPE_BUFFER' failed") and the event ones as
+well: hundreds of lines per second in the journal during playback, which
+also hit journald's rate limit and dropped other messages.
+
+Read each only when the probe info has that type.
+
+Disclosure: LLMGD-0 · origin O0 (found and written by the model; not yet run)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O0; origin_headline=O0; scope=qtmultimedia; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ rpm/qtmultimedia.spec                                     | 2 +-
+ .../gstreamer/mediaplayer/qgstreamerplayersession.cpp     | 8 ++++++--
+ 2 files changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/rpm/qtmultimedia.spec b/rpm/qtmultimedia.spec
+index e3b610e9..27a5fbe8 100644
+--- a/rpm/qtmultimedia.spec
++++ b/rpm/qtmultimedia.spec
+@@ -1,7 +1,7 @@
+ Name:       qt5-qtmultimedia
+ Summary:    Qt Multimedia module
+ Version:    5.6.2+v4l.20261024000000.qx1050
+-Release:    22%{?dist}
++Release:    23%{?dist}
+ License:    (LGPLv2 or LGPLv3) with exception or GPLv3 or Qt Commercial
+ URL:        https://www.qt.io/
+ Source0:    %{name}-%{version}.tar.bz2
+diff --git a/src/plugins/gstreamer/mediaplayer/qgstreamerplayersession.cpp b/src/plugins/gstreamer/mediaplayer/qgstreamerplayersession.cpp
+index 16003c9d..2738125f 100644
+--- a/src/plugins/gstreamer/mediaplayer/qgstreamerplayersession.cpp
++++ b/src/plugins/gstreamer/mediaplayer/qgstreamerplayersession.cpp
+@@ -586,8 +586,12 @@ gboolean QGstreamerPlayerSession::handleVideoResolutionTagProbe(
+ {
+     QGstreamerPlayerSession *session = reinterpret_cast<QGstreamerPlayerSession *>(user_data);
+ #if GST_CHECK_VERSION(1,0,0)
+-    GstEvent *event = gst_pad_probe_info_get_event(info);
+-    GstBuffer *buffer = gst_pad_probe_info_get_buffer(info);
++    // The probe sees events and buffers; the accessors are only valid for their own type
++    // (otherwise a GStreamer-CRITICAL for every frame).
++    GstEvent *event = (GST_PAD_PROBE_INFO_TYPE(info) & GST_PAD_PROBE_TYPE_EVENT_BOTH)
++            ? gst_pad_probe_info_get_event(info) : 0;
++    GstBuffer *buffer = (GST_PAD_PROBE_INFO_TYPE(info) & GST_PAD_PROBE_TYPE_BUFFER)
++            ? gst_pad_probe_info_get_buffer(info) : 0;
+ #else
+     GstBuffer *buffer = 0;
+ #endif
+-- 
+2.56.0
+

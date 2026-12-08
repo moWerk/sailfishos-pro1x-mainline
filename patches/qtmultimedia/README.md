@@ -33,3 +33,16 @@ are Jolla's, taken from their tree.
 **Release 21** (0019 and 0020) runs on the author's phone since 2026-12-02 with libcamera
 0.8.0-7 on kernel 7.4.0-rc5: the camera app starts on the main camera, switching to the front
 camera works, one lens click at start. Release 21 is in the pro1x-k4-2026-12-02 bundle.
+
+## Release 23 (2026-12-08): rotated videos on the GPU, no per-frame log spam
+
+- 0021: VideoOutput turns player videos by their image-orientation tag (phone recordings, rotate-90/270)
+  through the source transform 0007 added for cameras, i.e. when drawing on the GPU. The playbin video filter of
+  0015 (videoconvert ! videoflip, every frame on the CPU after software decoding) is gone. Dodo reported rotated
+  phone videos dropping to a few fps after minutes; measured on the Pro1-X with a rotated 1080p30 video (QML
+  MediaPlayer + VideoOutput via qmlscene, screen locked so without drawing): load 17-20 % -> 14 %, big cores
+  2016 -> 1400-1600 MHz, 42 -> 39 C; the picture comes out portrait (contentRect 1080x2160). Not yet watched in
+  the Gallery.
+- 0022: the playbin3 resolution probe (JB#21820, 0018) read both the event and the buffer of every probe
+  call; the wrong accessor logged a GStreamer-CRITICAL for every frame (hundreds per second, journald rate
+  limit). It now checks the probe type: 0 criticals.
