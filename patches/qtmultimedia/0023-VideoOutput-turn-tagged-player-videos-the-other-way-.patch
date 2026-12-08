@@ -1,0 +1,62 @@
+From 27c4d6c553ce04c081bd836a49dac3962b8ae485 Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Tue, 8 Dec 2026 21:14:25 +0100
+Subject: [PATCH] VideoOutput: turn tagged player videos the other way round,
+ Release 24
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The author found a portrait video upside down with release 23: the
+image-orientation tag gives the clockwise rotation, the source
+transform counts counter-clockwise. Use 360 - N.
+
+Disclosure: LLMGD-0 · origin O1 (author found the wrong direction, the model corrected it; not yet run)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O1; origin_headline=O1; scope=qtmultimedia; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ rpm/qtmultimedia.spec                                  | 2 +-
+ src/qtmultimediaquicktools/qdeclarativevideooutput.cpp | 7 ++++---
+ 2 files changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/rpm/qtmultimedia.spec b/rpm/qtmultimedia.spec
+index 27a5fbe8..1fe5c9f9 100644
+--- a/rpm/qtmultimedia.spec
++++ b/rpm/qtmultimedia.spec
+@@ -1,7 +1,7 @@
+ Name:       qt5-qtmultimedia
+ Summary:    Qt Multimedia module
+ Version:    5.6.2+v4l.20261024000000.qx1050
+-Release:    23%{?dist}
++Release:    24%{?dist}
+ License:    (LGPLv2 or LGPLv3) with exception or GPLv3 or Qt Commercial
+ URL:        https://www.qt.io/
+ Source0:    %{name}-%{version}.tar.bz2
+diff --git a/src/qtmultimediaquicktools/qdeclarativevideooutput.cpp b/src/qtmultimediaquicktools/qdeclarativevideooutput.cpp
+index 47129e4b..5b37d7bf 100644
+--- a/src/qtmultimediaquicktools/qdeclarativevideooutput.cpp
++++ b/src/qtmultimediaquicktools/qdeclarativevideooutput.cpp
+@@ -348,7 +348,8 @@ void QDeclarativeVideoOutput::_q_updateCameraInfo()
+             // recording). The hybris video texture backend applies it in droideglsink; with Qt's
+             // own renderer turn the picture here, on the GPU, instead of rotating every frame on
+             // the CPU (a videoflip in playbin made rotated 1080p videos drop to a few fps after
+-            // some minutes). The tag gives the clockwise rotation, as QCameraInfo::orientation.
++            // some minutes). The tag gives the rotation to apply clockwise; the source transform
++            // counts the other way round (a portrait phone video came out upside down).
+             int sourceOrientation = 0;
+             bool sourceMirrored = false;
+ #ifndef QT_NO_DYNAMIC_CAST
+@@ -356,9 +357,9 @@ void QDeclarativeVideoOutput::_q_updateCameraInfo()
+                 const QString tag = m_mediaObject->metaData(QStringLiteral("image-orientation")).toString();
+                 if (tag.startsWith(QLatin1String("flip-rotate-"))) {
+                     sourceMirrored = true;
+-                    sourceOrientation = tag.mid(12).toInt() % 360;
++                    sourceOrientation = (360 - tag.mid(12).toInt() % 360) % 360;
+                 } else if (tag.startsWith(QLatin1String("rotate-"))) {
+-                    sourceOrientation = tag.mid(7).toInt() % 360;
++                    sourceOrientation = (360 - tag.mid(7).toInt() % 360) % 360;
+                 }
+             }
+ #endif
+-- 
+2.56.0
+
