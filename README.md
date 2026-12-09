@@ -25,9 +25,13 @@ marked otherwise:
 - 2026-12-08/09: kernel **7.4.0 Release 0.5.rc5, built with clang/LLVM and Rust** on the build host
   (kernel-adaptation-qx1050 `k7.4`: `build-kernel-host.sh` stages the kernel in `linux-prebuilt/`, the SDK only
   packages it): the **Rust binder** with binderfs (Linux 7.4 dropped the C binder) and **SquashFS LZ4/XZ/ZSTD**
-  meant for AppSupport and Waydroid. **Not usable yet (2026-12-09):** every mmap of a binder device fails with
-  EINVAL (any size, any device, also from a plain process), so Android's servicemanager and everything after it
-  abort; Waydroid 1.4.3 from Chum installed and stopped, cause in the kernel under investigation. **Headset**: the button works (droid.qmap keymap for lipstick's evdev keyboard),
+  meant for AppSupport and Waydroid. On 0.5.rc5 every binder mmap failed with EINVAL: with
+  CONFIG_SCHEDSTATS off, bindgen dropped the alignment of the empty `struct sched_statistics`, so the Rust view
+  of `task_struct` was 40 bytes off and the binder compared the wrong `mm`. **Fixed in 0.6.rc5 (2026-12-09):**
+  SCHEDSTATS on, and the host build now compares every Rust binding's size and alignment with C
+  (`check-rust-layout.py`). **Waydroid works** on the author's phone: Waydroid 1.4.3 from Chum (LineageOS 20),
+  Firefox 162 installed and running; the dnsmasq package it pulls in enables a system dnsmasq that takes port 53,
+  disable it (`systemctl disable --now dnsmasq`). **Headset**: the button works (droid.qmap keymap for lipstick's evdev keyboard),
   a headset plugged in while the speaker plays is taken over at once (wcd937x registered a GND/MIC swap without
   a switch; the speaker amplifiers' bias read as a cross connection). **Portrait phone videos** play upright
   and smooth (QtMultimedia 24 turns them on the GPU; before, a CPU rotation of every frame made them drop to a
