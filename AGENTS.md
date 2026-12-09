@@ -158,8 +158,10 @@ the repositories (v4l-utils), `cam` from `libcamera-tools`. Install them with `p
 
 ### Worked example: the headset play/pause button
 
-Symptom: the button on a wired headset does not play or pause music. This is the method, not
-a solved answer.
+Symptom: the button on a wired headset does not play or pause music. Solved 2026-12-07 at step 3
+(droid-config: `QT_QPA_EVDEV_KEYBOARD_PARAMETERS=keymap=/usr/share/qt5/keymaps/droid.qmap` in
+`/var/lib/environment/compositor/70-qx1050-headset-keymap.conf`; not `-plugin evdevkeyboard`, which would read
+every keyboard twice). The method is kept as an example of finding the layer first.
 
 1. **What the kernel emits.** Run `evtest` on the "Headset Jack" input device and press the
    button. The expected code is `KEY_MEDIA` (226): `sound/soc/qcom/common.c` in linux-pro1x
@@ -259,10 +261,16 @@ the last lines, which are the ones you need. Filter the file afterwards.
   snapshots picks up changes only in a new snapshot (`mb2 -t <target> --snapshot=<new name>
   build`). Each `patches/*/README.md` and `packages/*/README.md` names the base version,
   Release and build dependencies.
-- **Kernel and boot image** (HADK repos): in the Platform SDK, from kernel-adaptation-qx1050,
-  `kernel-adaptation-simplified/helpers/build_packages.sh -k` (its README). The boot image
-  package droid-hal-img-boot-qx1050 is built after it and packs **whatever kernel package is
-  installed in the build target**.
+- **Kernel and boot image** (HADK repos): since 7.4.0-0.5.rc5 (2026-12-08) the kernel is built **on the build
+  host, not in the SDK**: Linux 7.4 keeps only the Rust binder, which needs CONFIG_RUST (rustc, rust-src,
+  bindgen) and in practice a clang/LLVM build; the SDK has neither. On the host: `build-kernel-host.sh
+  <linux-pro1x commit>` in kernel-adaptation-qx1050 (`LLVM=1`, writes Image, Image.gz, DTB, stripped modules,
+  config and `BUILD-INFO` with the toolchain versions into `linux-prebuilt/`). Then copy `linux-prebuilt/` into
+  the SDK's kernel-adaptation-qx1050 tree and run `kernel-adaptation-simplified/helpers/build_packages.sh -k`
+  there: `linux-prebuilt/Makefile` stands in for the kernel tree (every target a no-op, `modules_install`
+  copies the staged modules), so the shared include packages the prebuilt kernel. The boot image package
+  droid-hal-img-boot-qx1050 is built after it and packs **whatever kernel package is installed in the build
+  target**.
 - **Kernel outside the SDK:** `kernel/build-kernel.sh <tree> <out>` builds in a rootless podman
   container from `arm64 defconfig` plus `kernel/pro1x.fragment` and `kernel/sfos.fragment` and
   fails if a fragment line does not survive Kconfig. `scripts/build-bootimg.sh` makes a boot
@@ -339,7 +347,7 @@ the NixOS boot directory and arms one SailfishOS boot through `sfos-boot-once.sh
 | `packages/kernel-qx1050/flash-bootimg.sh` | B (draft) | the kernel update RPM's flash step (`packages/kernel-qx1050/README.md`): finds the running slot from `androidboot.slot_suffix`, checks the boot image magic and that it fits, keeps the old image as `/boot/sfos-boot.prev.img`, writes `boot<slot>`. Runs from preinit or by hand; the package is a draft |
 | `gnss-*.sh`, `qmi-loc-*.py`, `modem-bootcount.sh` | any | GNSS and modem diagnostics; print no coordinates |
 
-## 6. Where the state is (as of 2026-12-03)
+## 6. Where the state is (as of 2026-12-03; newer: the README changelog, 2026-12-09)
 
 - **Kernel branches** in linux-pro1x:
   - **`sfos-7.4`** (tip 7d6f2ea0dc90): the series rebased onto v7.4-rc5 (58 commits clean, 7

@@ -61,6 +61,11 @@ algorithms:
       # 0021); 2 ignored measurements cover the
       # lens settling and debounce a refocus.
       coarseStep: 64
+      # The lens focuses nothing below ~350 (infinity at ~400): full scans start at 288.
+      scanStart: 288
+      # Longer lens moves ramp in steps of at most 64 per statistics frame: a jump back to the scan start in
+      # one step clicked audibly in video recordings ("pflopp").
+      lensStepMax: 64
       fineStep: 16
       fineRange: 0.08
       ignoreFrames: 2
