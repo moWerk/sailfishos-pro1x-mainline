@@ -45,7 +45,10 @@ camera works, one lens click at start. Release 21 is in the pro1x-k4-2026-12-02 
   the Gallery.
 - 0022: the playbin3 resolution probe (JB#21820, 0018) read both the event and the buffer of every probe
   call; the wrong accessor logged a GStreamer-CRITICAL for every frame (hundreds per second, journald rate
-  limit). It now checks the probe type: 0 criticals.
+  limit). It now checks the probe type: 0 criticals. Jolla fixed the same independently in
+  sailfishos/qtmultimedia PR #10 (merged into mer-5.6 on 2026-12-02, 6a0643304bbe, by bigbob-fun; checks
+  GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM, the probe only sees downstream data, so the two are equivalent). Drop
+  0022 when this series is rebased onto Jolla's mer-5.6.
 - 0023 (Release 24): the tag's rotation is clockwise, the source transform counts the other way: release 23
   played portrait videos upside down. Tested by the author in the Gallery: a portrait phone video plays upright
   and smooth (45 s and more, before it dropped to a few fps after minutes); a new portrait recording also plays
