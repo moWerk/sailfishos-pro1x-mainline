@@ -88,7 +88,11 @@ lvm vgchange -q -a n --devices "$loop" sailfish
 losetup -d "$loop"; loop=
 
 echo "step: sparse image"
-img2simg "$work/sailfish.img" "$out/sailfish.img001"
+img2simg "$work/sailfish.img" "$work/fill.simg"
+# Empty space as DONT_CARE, not as written zeros: the ABL writes FILL chunks after its OKAY,
+# for hours, and a phone started before that has no /home (sparse-zero-dontcare.py).
+python3 "$here/sparse-zero-dontcare.py" "$work/fill.simg" "$out/sailfish.img001"
+rm -f "$work/fill.simg"
 # Round trip (kabouik's check): the sparse image must unpack to the same bytes.
 simg2img "$out/sailfish.img001" "$work/rt.raw"
 cmp "$work/rt.raw" "$work/sailfish.img" || { echo "sparse round trip differs"; exit 1; }
