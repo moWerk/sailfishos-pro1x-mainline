@@ -24,15 +24,19 @@ flash() {
 for f in sfos-boot.img sailfish.img001; do [ -f "$f" ] || { echo "missing $dir/$f"; exit 1; }; done
 if [ -f md5.lst ]; then md5sum -c md5.lst || { echo "checksum mismatch"; exit 1; }; fi
 
-# The stock Pro1-X ABL answers with the platform, "bengal" (SM6115), seen 2026-10-29. Other
-# SM6115 phones answer the same, so that only rules out the wrong platform. The bootloader
-# that /e/OS installs answers with the model, "QX1050" (user report, 2026-12-21).
+# fastbootd (the fastboot of Android's recovery; it answered product "QX1050" in two user reports,
+# 2026-12-21) is not the bootloader:
+# this script needs the bootloader's fastboot (ABL), entered with `fastboot reboot bootloader`
+# or by powering on with Volume Down.
+if [ "$(fastboot getvar is-userspace 2>&1 | sed -n 's/^is-userspace: *//p')" = yes ]; then
+  echo "this is fastbootd (Android recovery), not the bootloader: run 'fastboot reboot bootloader', then this script again"
+  exit 1
+fi
+# The Pro1-X's ABL answers with the platform, "bengal" (SM6115), seen 2026-10-29. Other
+# SM6115 phones answer the same, so this only rules out the wrong platform.
 product=$(fastboot getvar product 2>&1 | sed -n 's/^product: *//p')
-case "$product" in
-  bengal) echo "SM6115 (bengal) in fastboot: make sure it is the Pro1-X" ;;
-  QX1050|qx1050) echo "Pro1-X (QX1050) in fastboot" ;;
-  *) echo "not a Pro1-X in fastboot (product: '${product:-none}')"; exit 1 ;;
-esac
+[ "$product" = bengal ] || { echo "not an SM6115 phone in bootloader fastboot (product: '${product:-none}')"; exit 1; }
+echo "SM6115 (bengal) in fastboot: make sure it is the Pro1-X"
 unlocked=$(fastboot getvar unlocked 2>&1 | sed -n 's/^unlocked: *//p')
 [ "$unlocked" = yes ] || { echo "bootloader not unlocked (unlocked: '${unlocked:-?}')"; exit 1; }
 
@@ -45,6 +49,9 @@ echo "userdata: ${size:-?} bytes; image: $img bytes unsparsed"
 if [ -n "${PREPARE:-}" ]; then
   [ "$(head -c 4 "$PREPARE")" = AVB0 ] || { echo "PREPARE=$PREPARE is not a vbmeta image"; exit 1; }
   echo "also: vbmeta_a from $PREPARE with verification off, dtbo_a erased"
+else
+  echo "no PREPARE: vbmeta_a and dtbo_a stay as they are. Coming from Android, /e/OS, LineageOS"
+  echo "or a hybris port, stop here and run: PREPARE=/path/to/vbmeta.img sh $0 (one line)"
 fi
 
 printf 'This erases userdata (all data on it). Type yes to continue: '
