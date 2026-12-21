@@ -24,11 +24,15 @@ flash() {
 for f in sfos-boot.img sailfish.img001; do [ -f "$f" ] || { echo "missing $dir/$f"; exit 1; }; done
 if [ -f md5.lst ]; then md5sum -c md5.lst || { echo "checksum mismatch"; exit 1; }; fi
 
-# The Pro1-X's ABL answers with the platform, "bengal" (SM6115), seen 2026-10-29. Other
-# SM6115 phones answer the same, so this only rules out the wrong platform.
+# The stock Pro1-X ABL answers with the platform, "bengal" (SM6115), seen 2026-10-29. Other
+# SM6115 phones answer the same, so that only rules out the wrong platform. The bootloader
+# that /e/OS installs answers with the model, "QX1050" (user report, 2026-12-21).
 product=$(fastboot getvar product 2>&1 | sed -n 's/^product: *//p')
-[ "$product" = bengal ] || { echo "not an SM6115 phone in fastboot (product: '${product:-none}')"; exit 1; }
-echo "SM6115 (bengal) in fastboot: make sure it is the Pro1-X"
+case "$product" in
+  bengal) echo "SM6115 (bengal) in fastboot: make sure it is the Pro1-X" ;;
+  QX1050|qx1050) echo "Pro1-X (QX1050) in fastboot" ;;
+  *) echo "not a Pro1-X in fastboot (product: '${product:-none}')"; exit 1 ;;
+esac
 unlocked=$(fastboot getvar unlocked 2>&1 | sed -n 's/^unlocked: *//p')
 [ "$unlocked" = yes ] || { echo "bootloader not unlocked (unlocked: '${unlocked:-?}')"; exit 1; }
 
