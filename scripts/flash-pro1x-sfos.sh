@@ -24,6 +24,13 @@ flash() {
 for f in sfos-boot.img sailfish.img001; do [ -f "$f" ] || { echo "missing $dir/$f"; exit 1; }; done
 if [ -f md5.lst ]; then md5sum -c md5.lst || { echo "checksum mismatch"; exit 1; }; fi
 
+# Without a phone in fastboot every `fastboot getvar` below waits forever, and its
+# "< waiting for any device >" lands in the command substitution, so nothing shows.
+if [ -z "$(fastboot devices 2>/dev/null)" ]; then
+  echo "no phone in fastboot. Power the Pro1-X on with Volume Down held until the fastboot"
+  echo "screen shows, connect USB, and check with: fastboot devices (adb does not see it there)"
+  exit 1
+fi
 # fastbootd (the fastboot of Android's recovery; it answered product "QX1050" in two user reports,
 # 2026-12-21) is not the bootloader:
 # this script needs the bootloader's fastboot (ABL), entered with `fastboot reboot bootloader`
