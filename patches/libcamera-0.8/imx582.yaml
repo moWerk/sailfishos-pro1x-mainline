@@ -8,33 +8,145 @@ algorithms:
       # 16-bit value, libcamera uses it >> 8. 4096 = 16/255, matching the sensor helper.
       blackLevel: 4096
   - Awb:
-  # Lsc (lens shading) is installed on the test phone from vendor-derived tables and kept out of this
-  # repository until it is decided whether that data may be published (2026-12-24).
   # Colour correction per colour temperature: Qualcomm's cc13 for this module from the stock
   # vendor tuning (com.qti.tuned.lce_imx582.bin), as kabouik's Guix port extracted it. Without
   # it the colours had half their saturation. Ccm must come before Adjust.
+  - Lsc:
+      # vendor data: stock imx582 LSC35 meshes, mirror-averaged, colour-kept cap 3.95,
+      # fitted with libipa's radial polynomial so cropped (16:9) modes are resampled correctly
+      type: polynomial
+      sets:
+        - ct: 2350
+          r:
+            cx: 0.5
+            cy: 0.5
+            k0: 6.537824
+            k1: -18.024666
+            k2: 62.596308
+            k3: -85.215483
+            k4: 37.088328
+          g:
+            cx: 0.5
+            cy: 0.5
+            k0: 4.948644
+            k1: -15.388164
+            k2: 53.219098
+            k3: -72.591056
+            k4: 32.014802
+          b:
+            cx: 0.5
+            cy: 0.5
+            k0: 4.947354
+            k1: -15.535632
+            k2: 53.497153
+            k3: -73.223107
+            k4: 32.581245
+        - ct: 2900
+          r:
+            cx: 0.5
+            cy: 0.5
+            k0: 6.269103
+            k1: -17.598490
+            k2: 57.791424
+            k3: -73.876713
+            k4: 30.316164
+          g:
+            cx: 0.5
+            cy: 0.5
+            k0: 4.758212
+            k1: -14.715477
+            k2: 48.741049
+            k3: -62.885446
+            k4: 26.257980
+          b:
+            cx: 0.5
+            cy: 0.5
+            k0: 4.558324
+            k1: -14.428777
+            k2: 47.914503
+            k3: -62.234035
+            k4: 26.352676
+        - ct: 4000
+          r:
+            cx: 0.5
+            cy: 0.5
+            k0: 3.371251
+            k1: 0.431471
+            k2: -8.124759
+            k3: 19.572033
+            k4: -12.359126
+          g:
+            cx: 0.5
+            cy: 0.5
+            k0: 3.328046
+            k1: -0.210688
+            k2: -6.517759
+            k3: 16.922181
+            k4: -10.780515
+          b:
+            cx: 0.5
+            cy: 0.5
+            k0: 2.893667
+            k1: 0.029108
+            k2: -5.599502
+            k3: 14.088085
+            k4: -8.762050
+        - ct: 6500
+          r:
+            cx: 0.5
+            cy: 0.5
+            k0: 5.175153
+            k1: -10.203893
+            k2: 26.521129
+            k3: -25.196115
+            k4: 6.496997
+          g:
+            cx: 0.5
+            cy: 0.5
+            k0: 3.950975
+            k1: -7.853105
+            k2: 21.746777
+            k3: -21.867728
+            k4: 6.236168
+          b:
+            cx: 0.5
+            cy: 0.5
+            k0: 3.397203
+            k1: -7.051225
+            k2: 20.568824
+            k3: -21.817548
+            k4: 6.993166
   - Ccm:
+      # [5150, 6350]: chart-fitted neutral-keeping correction [[1.025, -0.038, 0.013], [-0.019, 1.045, -0.026], [-0.03, 0.118, 0.912]] in front
+      # The softisp Awb (grey world) measures the raw statistics before LSC: their cyan corners made it
+      # over-boost red and cut blue (+11 % / -5 % at 6500 K, from the vendor shading tables), a warm cast
+      # once LSC removed the corners. Scaling the R and B columns by that bias undoes it (2026-12-24, grey
+      # patches a*/b* +2.4/+4.1 -> -0.2/+0.5). Trade-off: fully clipped highlights render at the row sums,
+      # slightly cyan. A code fix (LSC-corrected statistics) would make this unnecessary.
+      # All entries x 1.151 so the 6350 K red row sums to 1: clipped highlights stay white instead of
+      # cyan; the Agc target and lower bound are divided by the same factor.
+      # CCM x diag(kr, 1, kb)^1.0 (kr, kb: grey-world bias of the pre-LSC statistics, vendor shading tables)
       ccms:
         - ct: 2275
-          ccm: [ 1.7678, -0.5485, -0.2194,
-                -0.4910,  1.4456,  0.0454,
-                -0.4216, -0.8363,  2.2579 ]
+          ccm: [  1.7723, -0.6313, -0.2536,
+                -0.4923,  1.6639,  0.0525,
+                -0.4226, -0.9626,  2.6092 ]
         - ct: 3025
-          ccm: [ 1.7084, -0.6534, -0.0551,
-                -0.2776,  1.2349,  0.0427,
-                -0.1214, -1.0338,  2.1553 ]
+          ccm: [  1.7512, -0.7521, -0.0649,
+                -0.2845,  1.4214,  0.0503,
+                -0.1244, -1.1899,  2.5393 ]
         - ct: 4100
-          ccm: [ 1.5919, -0.7385,  0.1466,
-                -0.2534,  1.3775, -0.1241,
-                 0.1252, -0.9807,  1.8555 ]
+          ccm: [  1.7919, -0.8500,  0.1762,
+                -0.2852,  1.5855, -0.1492,
+                 0.1409, -1.1288,  2.2305 ]
         - ct: 5150
-          ccm: [ 1.3496, -0.2878, -0.0618,
-                -0.1292,  1.1941, -0.0650,
-                 0.0652, -0.6676,  1.6024 ]
+          ccm: [  1.5122, -0.4014, -0.0491,
+                -0.1762,  1.4618, -0.1306,
+                 0.0035, -0.5283,  1.7571 ]
         - ct: 6350
-          ccm: [ 1.3727, -0.3210, -0.0517,
-                -0.0971,  1.2135, -0.1164,
-                 0.0829, -0.6625,  1.5796 ]
+          ccm: [  1.4768, -0.4413, -0.0348,
+                -0.1352,  1.4857, -0.1958,
+                 0.0235, -0.5191,  1.7321 ]
   - Adjust:
       # Default contrast (patch 0022): 1.1 best on the chart, 1.2 crushes mid tones.
       contrast: 1.1
@@ -45,7 +157,18 @@ algorithms:
       # a mean of 136/255 with the sky clipped, photos looked washed out. 0.14 on 2026-12-05,
       # judged "much better" by the author in the camera app (sky kept, 1 % clipped instead of
       # 4-8 %). Upstream default 0.16.
-      relativeLuminanceTarget: 0.14
+      # 0.12 on 2026-12-24 with the Lsc block: the statistics are taken before LSC, so at 0.14 the corrected
+      # image came out brighter than the approved look (a frame-filling sky scene: mean 130/255, the
+      # horizon band clipped, 2.5 % of the frame); 0.12 put the subject back at the no-LSC 0.14 level with
+      # 0.2 % clipped (that scene was already held by the lower bound below). Then both divided by 1.151 (Ccm).
+      relativeLuminanceTarget: 0.104
+      # the libipa default lower bound (top 2 % of the histogram at least 0.5) divided by the Ccm factor 1.151
+      AeConstraintMode:
+        Normal:
+          lower:
+            qLo: 0.98
+            qHi: 1.0
+            yTarget: 0.434
       # Exposure time up to 33 ms first (30 fps viewfinder), then gain up to 4, then exposure up
       # to the 66 ms automatic cap, then gain. Against exposure first up to 66 ms: the same image
       # brightness in daylight (33 ms + gain 1.5 instead of 50 ms + gain 1.0, measured 2026-12-05)

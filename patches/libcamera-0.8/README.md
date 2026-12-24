@@ -1,4 +1,4 @@
-# libcamera 0.8.0 for the Pro1-X (Release 14.qx1050)
+# libcamera 0.8.0 for the Pro1-X (Release 15.qx1050)
 
 The 0.7.2 series in `../libcamera/` rebased onto upstream v0.8.0, plus the zero-copy work of
 2026-12-01. Runs on the author's phone since 2026-12-01, first with kernel k6 (linux-pro1x
@@ -82,8 +82,15 @@ has been sent.
   (`stepSettle`). All keys default to the old behaviour; imx582.yaml sets them. Measured on the
   chart rig: cold-start locks on the peak 9 of 9 (6 of 9 before), a simulated pan 7 refocuses
   instead of 15, no more lens stuck at the near end after a dark or white field.
-- Lens shading (Lsc, the soft ISP's polynomial form) runs on the test phone from vendor-derived
-  tables; not in this repository until it is decided whether that data may be published.
 - 0037 (Release 14, k8): sensor delays for the imx582 (exposure, gain, vblank, hblank 2 frames; libcamera
   used unverified defaults). 12 MP auto exposure settles in about 8-10 s after start instead of up to 18 s,
   no runaway in 8 of 9 starts on the chart rig. Release 14 = 0001-0037 with this imx582.yaml.
+- Release 15 (k8): imx582.yaml gains lens shading correction (Lsc, polynomial form so cropped video
+  modes are right) from the stock LSC tables of com.qti.tuned.lce_imx582.bin (the file the Ccm comes
+  from too), mirror-averaged, gains capped at 3.95 with colour kept; corners ~0.5 -> ~0.85 of the
+  centre, cyan corners gone. Colour retune on top: the soft ISP's AWB and AGC see the statistics before
+  lens shading, so the Ccm compensates the grey-world bias per colour temperature (diag kr,1,kb), a
+  half-strength chart correction at 5150/6350 K, all matrices x1.151 (clipped whites stay white) and
+  relativeLuminanceTarget 0.104 with an AeConstraintMode lower bound (subject level as before). Grey
+  patches neutral, ColorChecker dE 4.2 -> 3.2 (1080p), 5.4 -> 3.1 (12 MP). Tuning tools and numbers:
+  the camera session report of 2026-12-24.
