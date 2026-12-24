@@ -1,7 +1,7 @@
 From fb3e52bcc91137fb76a80d30dd32fa218f8b0889 Mon Sep 17 00:00:00 2001
 From: moWerk <mo@mowerk.net>
 Date: Mon, 23 Nov 2026 21:17:17 +0100
-Subject: [PATCH 18/31] software_isp: stats every second frame for frames of 7
+Subject: [PATCH 18/36] software_isp: stats every second frame for frames of 7
  MP or more
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -78,5 +78,5 @@ index 1f0d5a2a..d8622cad 100644
  
  } /* namespace libcamera */
 -- 
-2.56.0
+2.98.0
 

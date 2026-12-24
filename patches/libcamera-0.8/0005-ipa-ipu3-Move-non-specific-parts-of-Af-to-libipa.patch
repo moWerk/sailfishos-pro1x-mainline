@@ -1,7 +1,7 @@
 From f229699613650194d4256e08545256d1656f2ef7 Mon Sep 17 00:00:00 2001
 From: Milan Zamazal <mzamazal@redhat.com>
 Date: Wed, 21 Oct 2026 09:59:42 +0200
-Subject: [PATCH 05/31] ipa: ipu3: Move non-specific parts of Af to libipa
+Subject: [PATCH 05/36] ipa: ipu3: Move non-specific parts of Af to libipa
 
 Some parts of the ipu3 autofocus algorithm could be reused by other
 pipelines, most notably softisp.  Let's move the parts of the algorithm
@@ -420,5 +420,5 @@ index a38d5d52..b80c3b01 100644
      'agc_mean_luminance.cpp',
      'agc_msv.cpp',
 -- 
-2.56.0
+2.98.0
 

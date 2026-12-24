@@ -2,7 +2,7 @@ From 9c7a3517b54b85b3c0b024038ae90a35b5f3cf8b Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Barnab=C3=A1s=20P=C5=91cze?=
  <barnabas.pocze@ideasonboard.com>
 Date: Fri, 20 Nov 2026 20:51:47 +0100
-Subject: [PATCH 25/31] gstreamer: Disconnect request completion signal
+Subject: [PATCH 25/36] gstreamer: Disconnect request completion signal
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -51,5 +51,5 @@ index 380abcaa..f4a6cbf7 100644
  	state->cm_.reset();
  }
 -- 
-2.56.0
+2.98.0
 

@@ -1,7 +1,7 @@
 From 429336fd3e839dc6062af80b2c659d3eeb94f601 Mon Sep 17 00:00:00 2001
 From: moWerk <mo@mowerk.net>
 Date: Mon, 23 Nov 2026 21:25:36 +0100
-Subject: [PATCH 22/31] ipa: simple: af: first scan skips measurements until
+Subject: [PATCH 22/36] ipa: simple: af: first scan skips measurements until
  the exposure is steady
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -109,5 +109,5 @@ index 03b86264..7fc511d6 100644
  
  } /* namespace ipa::softisp::algorithms */
 -- 
-2.56.0
+2.98.0
 

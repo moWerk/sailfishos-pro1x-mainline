@@ -1,7 +1,7 @@
 From 4b67830170240568d0242d87cc314c323e3b3e4b Mon Sep 17 00:00:00 2001
 From: Milan Zamazal <mzamazal@redhat.com>
 Date: Wed, 21 Oct 2026 09:59:46 +0200
-Subject: [PATCH 08/31] libcamera: software_isp: Add autofocus controls
+Subject: [PATCH 08/36] libcamera: software_isp: Add autofocus controls
 
 When the camera supports autofocus, the lens controls are passed around
 and autofocus values are read and written.
@@ -174,5 +174,5 @@ index 627625b4..831a0619 100644
  
  void SoftwareIsp::statsReady(uint32_t frame, uint32_t bufferId)
 -- 
-2.56.0
+2.98.0
 

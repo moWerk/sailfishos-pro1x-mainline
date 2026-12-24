@@ -1,7 +1,7 @@
 From 649a6dc2ee0c32b4b281e4da3fbbd96c7e430b78 Mon Sep 17 00:00:00 2001
 From: Milan Zamazal <mzamazal@redhat.com>
 Date: Wed, 21 Oct 2026 09:59:45 +0200
-Subject: [PATCH 07/31] ipa: softisp: Add Af algorithm
+Subject: [PATCH 07/36] ipa: softisp: Add Af algorithm
 
 Let's add Af algorithm, which is mostly a proxy to the libipa Af.
 
@@ -179,5 +179,5 @@ index 1c5db17e..8c2a5767 100644
  
  } /* namespace ipa::softisp */
 -- 
-2.56.0
+2.98.0
 

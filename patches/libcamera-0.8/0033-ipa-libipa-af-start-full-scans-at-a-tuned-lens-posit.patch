@@ -1,0 +1,99 @@
+From 39cbad25fda82bb1675b0694e41f127b46ade520 Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Mon, 7 Dec 2026 23:24:26 +0100
+Subject: [PATCH 33/36] ipa: libipa: af: start full scans at a tuned lens
+ position
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A full scan walked the lens from position 0 up in coarse steps. On the
+Pro1-X (IMX582 with a DW9800 lens) infinity lies at about 400 and
+nothing focuses below about 350, so the first four to five coarse
+steps of every scan measured a blurred image.
+
+Add the optional tuning value scanStart (default 0, as before): full
+scans, the first one after configure() included, begin there.
+
+With scanStart 288 on the Pro1-X: the coarse scan takes 3 steps
+instead of 7, time to the first AfStateFocused 3.67 s instead of
+4.47 s (dark room, 15 fps, same scene). Not yet used in the camera app.
+
+Disclosure: LLMGD-0 · origin O0 (measured and written by the model; headless test only)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O0; origin_headline=O0; scope=libcamera; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ src/ipa/libipa/af.cpp             | 14 ++++++++++----
+ src/ipa/libipa/af.h               |  5 +++++
+ src/ipa/softisp/algorithms/af.cpp |  1 +
+ 3 files changed, 16 insertions(+), 4 deletions(-)
+
+diff --git a/src/ipa/libipa/af.cpp b/src/ipa/libipa/af.cpp
+index 45fa511c..70b247b4 100644
+--- a/src/ipa/libipa/af.cpp
++++ b/src/ipa/libipa/af.cpp
+@@ -191,8 +191,8 @@ void AfAlgorithm::afReset(af::ActiveState &state)
+ 	}
+ 
+ 	state.maxVariance = 0;
+-	state.focus = 0;
+-	focus_ = 0;
++	state.focus = params_.scanStart;
++	focus_ = params_.scanStart;
+ 	state.stable = false;
+ 	ignoreCounter_ = params_.ignoreFrames;
+ 	previousVariance_ = 0.0;
+@@ -278,8 +278,8 @@ void AfAlgorithm::restart(af::ActiveState &state)
+ {
+ 	localScan_ = false;
+ 	state.maxVariance = 0;
+-	state.focus = 0;
+-	focus_ = 0;
++	state.focus = params_.scanStart;
++	focus_ = params_.scanStart;
+ 	state.stable = false;
+ 	ignoreCounter_ = params_.ignoreFrames;
+ 	previousVariance_ = 0.0;
+@@ -376,6 +376,12 @@ void AfAlgorithm::configure(af::ActiveState &state, const ControlInfoMap &lensCo
+ 
+ 	maxStep_ = initMaxStep_;
+ 
++	/* The first full scan starts where any later one does */
++	if (params_.scanStart) {
++		focus_ = params_.scanStart;
++		state.focus = params_.scanStart;
++	}
++
+ 	LOG(Af, Debug) << "Configured focus parameters: max=" << initMaxStep_
+ 		       << " focus=" << state.focus;
+ }
+diff --git a/src/ipa/libipa/af.h b/src/ipa/libipa/af.h
+index ec7ae82d..c977be01 100644
+--- a/src/ipa/libipa/af.h
++++ b/src/ipa/libipa/af.h
+@@ -34,6 +34,11 @@ struct Parameters {
+ 	uint32_t ignoreFrames = 10;
+ 	/* Refocus by a fine scan around the current position before a full scan */
+ 	bool localRefocus = false;
++	/*
++	 * First lens position of a full scan. Lenses whose infinity lies well
++	 * above position 0 never focus below it, so a scan can skip that range.
++	 */
++	uint32_t scanStart = 0;
+ };
+ 
+ } /* namespace af */
+diff --git a/src/ipa/softisp/algorithms/af.cpp b/src/ipa/softisp/algorithms/af.cpp
+index 404dc905..7a3717ed 100644
+--- a/src/ipa/softisp/algorithms/af.cpp
++++ b/src/ipa/softisp/algorithms/af.cpp
+@@ -38,6 +38,7 @@ int Af::init(IPAContext &context, const ValueNode &tuningData)
+ 	 */
+ 	normalise_ = tuningData["normaliseVariance"].get<bool>(false);
+ 	params.localRefocus = tuningData["localRefocus"].get<bool>(false);
++	params.scanStart = tuningData["scanStart"].get<uint32_t>(params.scanStart);
+ 	waitForExposure_ = tuningData["waitForExposure"].get<bool>(false);
+ 	afAlgo_.setParameters(params);
+ 
+-- 
+2.98.0
+

@@ -1,7 +1,7 @@
 From 46584f59a204ae544717d7dea3dc493321936900 Mon Sep 17 00:00:00 2001
-From: moWerk <mo@mowerk.net>
+From: memeline <memeline@localhost>
 Date: Wed, 25 Nov 2026 17:29:50 +0100
-Subject: [PATCH 24/31] ipa: libipa: af: fine scan around the coarse maximum
+Subject: [PATCH 24/36] ipa: libipa: af: fine scan around the coarse maximum
  and keep the true maximum
 
 The fine scan window was [p - p*fineRange, p + p*fineRange) taken after the
@@ -90,5 +90,5 @@ index fea5d0ba..bd53bd74 100644
  			/*
  			 * Negative derivative:
 -- 
-2.56.0
+2.98.0
 

@@ -1,7 +1,7 @@
 From 02112db298bcc790927a7759c141872874d4ef0f Mon Sep 17 00:00:00 2001
 From: moWerk <mo@mowerk.net>
 Date: Sun, 25 Oct 2026 17:02:10 +0100
-Subject: [PATCH 10/31] software_isp: Compute an autofocus sharpness value
+Subject: [PATCH 10/36] software_isp: Compute an autofocus sharpness value
 
 Fill SwIspStats::variance, the input of the libipa Af algorithm, for 10-bit
 packed Bayer data: the mean squared difference of same colour neighbours
@@ -225,5 +225,5 @@ index ed1aa83e..49769ab9 100644
  	}
  }
 -- 
-2.56.0
+2.98.0
 

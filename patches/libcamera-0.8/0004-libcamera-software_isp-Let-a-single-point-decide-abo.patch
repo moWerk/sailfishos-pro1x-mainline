@@ -1,7 +1,7 @@
 From 0a30e71042ab0bfcaceb448e19057dce36d8edbb Mon Sep 17 00:00:00 2001
 From: Milan Zamazal <mzamazal@redhat.com>
 Date: Wed, 21 Oct 2026 09:59:41 +0200
-Subject: [PATCH 04/31] libcamera: software_isp: Let a single point decide
+Subject: [PATCH 04/36] libcamera: software_isp: Let a single point decide
  about computing stats
 
 Currently, the decision whether to compute stats for a given frame is
@@ -142,5 +142,5 @@ index 74633815..0aa5597a 100644
 +
  } /* namespace libcamera */
 -- 
-2.56.0
+2.98.0
 

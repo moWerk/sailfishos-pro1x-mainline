@@ -1,7 +1,7 @@
 From bf00320c044272f3166d5dc99e4ff944903e5364 Mon Sep 17 00:00:00 2001
 From: moWerk <mo@mowerk.net>
 Date: Tue, 1 Dec 2026 00:11:26 +0100
-Subject: [PATCH 30/31] pipeline: simple: Pass the requested stride to
+Subject: [PATCH 30/36] pipeline: simple: Pass the requested stride to
  multi-planar video nodes
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -39,5 +39,5 @@ index 58103f37..c8761e2a 100644
  	ret = video->setFormat(&captureFormat);
  	if (ret)
 -- 
-2.56.0
+2.98.0
 

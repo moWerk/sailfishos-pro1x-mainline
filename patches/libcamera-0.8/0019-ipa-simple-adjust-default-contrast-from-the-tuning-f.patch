@@ -1,7 +1,7 @@
 From 4a5db76d2076250aa0f0e30cd1af34859c03bf56 Mon Sep 17 00:00:00 2001
 From: moWerk <mo@mowerk.net>
 Date: Mon, 23 Nov 2026 21:17:17 +0100
-Subject: [PATCH 19/31] ipa: simple: adjust: default contrast from the tuning
+Subject: [PATCH 19/36] ipa: simple: adjust: default contrast from the tuning
  file
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -72,5 +72,5 @@ index 1acf7cdf..e703eb63 100644
  
  } /* namespace ipa::softisp::algorithms */
 -- 
-2.56.0
+2.98.0
 

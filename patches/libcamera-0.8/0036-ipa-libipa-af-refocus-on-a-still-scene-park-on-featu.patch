@@ -1,0 +1,260 @@
+From b53590bb204419b7267f49e1628af4c8880a3a4d Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Thu, 24 Dec 2026 05:01:01 +0100
+Subject: [PATCH 36/36] ipa: libipa: af: refocus on a still scene, park on
+ featureless scenes, settle after scan steps
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The author saw continuous focus in video keep refocusing while setting
+the Pro1-X up (2026-12-24). On a still rig it does not hunt; under
+simulated motion it refocused about every second, which is the likely
+(not confirmed) mechanism. With
+statistics on every second frame (15 per second in video) the
+"two measurements in a row within 10 %" steadiness test spans 67 ms
+and its limit of 12 measurements 0.8 s, so scans started while the
+camera still moved. Optional tuning values, defaults keep the old
+behaviour:
+
+- settleFrames, settleMax, settleTolerance: refocus once settleFrames
+  measurements stay within settleTolerance of the first of them, after
+  settleMax measurements at most.
+- lostFrames: focus is lost only after this many low measurements in
+  a row, not on one dropped or flickering frame.
+- sceneRise: a scene this many times sharper than at the lock is
+  checked by a refocus. A lock on a dark or white field kept the lens
+  at the near end when the chart came back (blurred, 5x sharper than
+  the field, 100x below focus), as the reference only rises.
+- flatRatio, flatPosition: a coarse scan whose best sharpness is below
+  flatRatio times its lowest found no subject; the lens parks at
+  flatPosition instead of the noise maximum (often the near end).
+- stepSettle: measurements skipped after each scan step. The next
+  statistics still saw the old lens position: initial locks landed 50
+  to 180 codes off the peak (2 of 4 starts at 12 MP, 1 of 5 at 720p).
+
+Measured on the Pro1-X against a chart, gst libcamerasrc, continuous
+mode, with the values in the imx582 tuning file of this date: 9 of 9 cold
+starts locked at the peak (384/400; 6 of 9 before), a 30 s simulated
+pan 7 refocuses instead of 22, a still chart held 120 s without a lens
+move, a dark field then the chart refocused in 1.3 s.
+
+Disclosure: LLMGD-0 · origin O1 (author reported the hunting, the model wrote the change; rig test only)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O1; origin_headline=O1; scope=libcamera; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ src/ipa/libipa/af.cpp             | 75 ++++++++++++++++++++++++++-----
+ src/ipa/libipa/af.h               | 38 ++++++++++++++++
+ src/ipa/softisp/algorithms/af.cpp |  8 ++++
+ 3 files changed, 111 insertions(+), 10 deletions(-)
+
+diff --git a/src/ipa/libipa/af.cpp b/src/ipa/libipa/af.cpp
+index 70b247b4..59781144 100644
+--- a/src/ipa/libipa/af.cpp
++++ b/src/ipa/libipa/af.cpp
+@@ -80,7 +80,25 @@ void AfAlgorithm::afCoarseScan(af::ActiveState &state)
+ 	if (afNeedIgnoreFrame())
+ 		return;
+ 
++	if (coarseMin_ <= 0 || currentVariance_ < coarseMin_)
++		coarseMin_ = currentVariance_;
++
+ 	if (afScan(state, params_.coarseStep)) {
++		if (params_.flatRatio > 0 &&
++		    state.maxVariance < coarseMin_ * params_.flatRatio) {
++			LOG(Af, Debug) << "No subject (sharpness "
++				       << coarseMin_ << ".." << state.maxVariance
++				       << "), lens parked at " << params_.flatPosition;
++			coarseCompleted_ = true;
++			fineCompleted_ = true;
++			coarseMin_ = 0;
++			focus_ = params_.flatPosition;
++			state.focus = focus_;
++			state.stable = true;
++			return;
++		}
++		coarseMin_ = 0;
++
+ 		/*
+ 		 * Fine-scan the whole interval around the coarse maximum,
+ 		 * one coarse step to either side. A window of
+@@ -199,6 +217,7 @@ void AfAlgorithm::afReset(af::ActiveState &state)
+ 	coarseCompleted_ = false;
+ 	fineCompleted_ = false;
+ 	maxStep_ = initMaxStep_;
++	coarseMin_ = 0;
+ }
+ 
+ /**
+@@ -242,6 +261,7 @@ bool AfAlgorithm::afScan(af::ActiveState &state, int min_step)
+ 			 */
+ 			focus_ += min_step;
+ 			state.focus = focus_;
++			ignoreCounter_ = params_.stepSettle;
+ 		} else {
+ 			/*
+ 			 * Negative derivative:
+@@ -286,6 +306,7 @@ void AfAlgorithm::restart(af::ActiveState &state)
+ 	coarseCompleted_ = false;
+ 	fineCompleted_ = false;
+ 	maxStep_ = initMaxStep_;
++	coarseMin_ = 0;
+ }
+ 
+ bool AfAlgorithm::afNeedIgnoreFrame()
+@@ -408,21 +429,35 @@ void AfAlgorithm::process(af::ActiveState &state, double variance)
+ 	if (!state.stable) {
+ 		refocusPending_ = false;
+ 		afCoarseScan(state);
+-		afFineScan(state);
++		/* A coarse scan that found no subject parks the lens, done */
++		if (!state.stable)
++			afFineScan(state);
++		if (state.stable) {
++			lockVariance_ = state.maxVariance;
++			lostCount_ = 0;
++		}
+ 		return;
+ 	}
+ 
+ 	/*
+ 	 * Focus was lost: while the camera moves (a pan) the sharpness
+ 	 * follows the scene, not the lens, and a scan then settles on a
+-	 * random position. Wait until two measurements in a row agree
+-	 * within 10 % (at most 12 measurements, about 1.5 s), then refocus.
++	 * random position. Wait until settleFrames measurements in a row
++	 * stay within settleTolerance of the first of them (at most
++	 * settleMax measurements), then refocus.
+ 	 */
+ 	if (refocusPending_) {
+ 		const bool steady = settleVariance_ > 0 &&
+-				    std::abs(currentVariance_ / settleVariance_ - 1.0) < 0.1;
+-		settleVariance_ = currentVariance_;
+-		if (steady || ++settleCount_ >= 12) {
++				    std::abs(currentVariance_ / settleVariance_ - 1.0) <
++					    params_.settleTolerance;
++		if (steady) {
++			settleRun_++;
++		} else {
++			settleRun_ = 0;
++			settleVariance_ = currentVariance_;
++		}
++		if (settleRun_ >= params_.settleFrames ||
++		    ++settleCount_ >= params_.settleMax) {
+ 			LOG(Af, Debug) << "Scene steady after " << settleCount_
+ 				       << " measurements, refocusing";
+ 			refocusPending_ = false;
+@@ -445,11 +480,31 @@ void AfAlgorithm::process(af::ActiveState &state, double variance)
+ 		return;
+ 	}
+ 
+-	if (afIsOutOfFocus(state)) {
+-		refocusPending_ = true;
+-		settleCount_ = 0;
+-		settleVariance_ = currentVariance_;
++	/*
++	 * A lock taken on a featureless scene (a white wall, a dark room)
++	 * has a low reference: when texture appears, the frame is sharper
++	 * than that even with the lens far off, and a reference that only
++	 * rises never sees the focus as lost. A scene much sharper than at
++	 * the lock is checked by a refocus instead.
++	 */
++	const bool rise = params_.sceneRise > 0 && lockVariance_ > 0 &&
++			  currentVariance_ > lockVariance_ * params_.sceneRise;
++
++	/* One low measurement (a dropped or flickering frame) is no loss */
++	if (afIsOutOfFocus(state) || rise) {
++		if (++lostCount_ >= params_.lostFrames) {
++			if (rise)
++				LOG(Af, Debug) << "Scene sharper than at the lock ("
++					       << currentVariance_ << " vs "
++					       << lockVariance_ << "), checking focus";
++			lostCount_ = 0;
++			refocusPending_ = true;
++			settleCount_ = 0;
++			settleRun_ = 0;
++			settleVariance_ = currentVariance_;
++		}
+ 	} else {
++		lostCount_ = 0;
+ 		afIgnoreFrameReset();
+ 	}
+ }
+diff --git a/src/ipa/libipa/af.h b/src/ipa/libipa/af.h
+index fa1c13be..a436d3c4 100644
+--- a/src/ipa/libipa/af.h
++++ b/src/ipa/libipa/af.h
+@@ -41,6 +41,37 @@ struct Parameters {
+ 	 * above position 0 never focus below it, so a scan can skip that range.
+ 	 */
+ 	uint32_t scanStart = 0;
++	/*
++	 * Refocus after a loss of focus once the sharpness stayed within
++	 * settleTolerance of the first value for settleFrames measurements in
++	 * a row, or after settleMax measurements at most. The default (one
++	 * agreeing pair) suits statistics every fourth frame; at a higher
++	 * measurement rate a camera still in motion looks steady.
++	 */
++	uint32_t settleFrames = 1;
++	uint32_t settleMax = 12;
++	double settleTolerance = 0.1;
++	/* Focus is lost only after this many low measurements in a row */
++	uint32_t lostFrames = 1;
++	/*
++	 * A scene that becomes this many times sharper than at the lock is a
++	 * new scene: check the focus with a refocus. 0 never does, a sharper
++	 * frame then only raises the reference.
++	 */
++	double sceneRise = 0.0;
++	/*
++	 * A full scan whose best sharpness is less than flatRatio times its
++	 * lowest found no subject (a white wall, a dark room): noise picks a
++	 * random position, often the near end. Park the lens at flatPosition
++	 * instead. 0 keeps the scan's result.
++	 */
++	double flatRatio = 0.0;
++	/*
++	 * Measurements skipped after each scan step: the statistics of the
++	 * next frame still belong (partly) to the old lens position.
++	 */
++	uint32_t stepSettle = 0;
++	uint32_t flatPosition = 0;
+ };
+ 
+ } /* namespace af */
+@@ -92,7 +123,14 @@ private:
+ 	/* Focus was lost: wait for a steady scene before refocusing */
+ 	bool refocusPending_ = false;
+ 	uint32_t settleCount_ = 0;
++	uint32_t settleRun_ = 0;
+ 	double settleVariance_ = 0.0;
++	/* Low (or, with sceneRise, high) measurements in a row while locked */
++	uint32_t lostCount_ = 0;
++	/* Lowest sharpness of the running coarse scan */
++	double coarseMin_ = 0.0;
++	/* Sharpness when the focus was found, the reference of sceneRise */
++	double lockVariance_ = 0.0;
+ 	/* Scan parameters */
+ 	af::Parameters params_;
+ };
+diff --git a/src/ipa/softisp/algorithms/af.cpp b/src/ipa/softisp/algorithms/af.cpp
+index 597837aa..168fd770 100644
+--- a/src/ipa/softisp/algorithms/af.cpp
++++ b/src/ipa/softisp/algorithms/af.cpp
+@@ -43,6 +43,14 @@ int Af::init(IPAContext &context, const ValueNode &tuningData)
+ 	normalise_ = tuningData["normaliseVariance"].get<bool>(false);
+ 	params.localRefocus = tuningData["localRefocus"].get<bool>(false);
+ 	params.scanStart = tuningData["scanStart"].get<uint32_t>(params.scanStart);
++	params.settleFrames = tuningData["settleFrames"].get<uint32_t>(params.settleFrames);
++	params.settleMax = tuningData["settleMax"].get<uint32_t>(params.settleMax);
++	params.settleTolerance = tuningData["settleTolerance"].get<double>(params.settleTolerance);
++	params.lostFrames = std::max(tuningData["lostFrames"].get<uint32_t>(params.lostFrames), 1u);
++	params.sceneRise = tuningData["sceneRise"].get<double>(params.sceneRise);
++	params.flatRatio = tuningData["flatRatio"].get<double>(params.flatRatio);
++	params.flatPosition = tuningData["flatPosition"].get<uint32_t>(params.flatPosition);
++	params.stepSettle = tuningData["stepSettle"].get<uint32_t>(params.stepSettle);
+ 	waitForExposure_ = tuningData["waitForExposure"].get<bool>(false);
+ 	/*
+ 	 * A voice coil lens driven from one end of its range to the other in
+-- 
+2.98.0
+

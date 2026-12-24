@@ -1,7 +1,7 @@
 From d30acaa12fde87988a69b4c4822fac83c54860fc Mon Sep 17 00:00:00 2001
 From: moWerk <mo@mowerk.net>
 Date: Sun, 25 Oct 2026 16:58:11 +0100
-Subject: [PATCH 02/31] qx1050: 0002-imx582-sensor-helper-and-properties
+Subject: [PATCH 02/36] qx1050: 0002-imx582-sensor-helper-and-properties
 
 ---
  src/ipa/libipa/camera_sensor_helper.cpp           | 13 +++++++++++++
@@ -49,5 +49,5 @@ index 20cfd0bc..7eb16f13 100644
  			.unitCellSize = { 1400, 1400 },
  			.testPatternModes = {
 -- 
-2.56.0
+2.98.0
 

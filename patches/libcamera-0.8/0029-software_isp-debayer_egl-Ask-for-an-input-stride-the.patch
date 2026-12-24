@@ -1,7 +1,7 @@
 From 4ef8f5885d9d7b54ce66b17ce9ae1319673919af Mon Sep 17 00:00:00 2001
 From: moWerk <mo@mowerk.net>
 Date: Tue, 1 Dec 2026 00:04:40 +0100
-Subject: [PATCH 29/31] software_isp: debayer_egl: Ask for an input stride the
+Subject: [PATCH 29/36] software_isp: debayer_egl: Ask for an input stride the
  capture driver keeps
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -57,5 +57,5 @@ index fa358dda..3506c917 100644
  
  void DebayerEGL::setShaderVariableValues(eGLImage &eglImageIn, const DebayerParams &params)
 -- 
-2.56.0
+2.98.0
 

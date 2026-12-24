@@ -1,7 +1,7 @@
 From a9d652b487e3a344eacddcbe33a5242bccbb5867 Mon Sep 17 00:00:00 2001
 From: fxtec-pro1x-guix <mlaparie@users.noreply.github.com>
 Date: Sun, 8 Nov 2026 14:01:41 +0100
-Subject: [PATCH 17/31] simple: raise the vertical blanking for longer
+Subject: [PATCH 17/36] simple: raise the vertical blanking for longer
  exposures
 
 The soft IPA took the exposure range from the sensor at configure time
@@ -144,5 +144,5 @@ index 2e3a9e49..9f7a284c 100644
  
  	LOG(SimplePipeline, Debug)
 -- 
-2.56.0
+2.98.0
 

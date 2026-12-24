@@ -1,0 +1,41 @@
+From d1e02b1f3553b485b2f1711e32f623f218c51656 Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Mon, 7 Dec 2026 23:24:26 +0100
+Subject: [PATCH 34/36] software_isp: statistics every second frame below 7 MP
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The CPU statistics ran on every fourth frame below 7 MP (every second
+above), and autofocus takes one measurement per statistics frame. Run
+them on every second frame at all sizes.
+
+On the Pro1-X at 1440x1080, with the scanStart change: time to the
+first AfStateFocused 1.81 to 1.94 s instead of 3.67 s (dark room,
+15 fps); cam's CPU use 15 % of one core instead of 10 %, frame rate
+unchanged. The exposure algorithm also runs on every statistics frame
+now: its stability in a medium-bright scene is NOT yet checked (in the
+dark room the exposure sits at its maximum).
+
+Disclosure: LLMGD-0 · origin O0 (measured and written by the model; headless test only, AE stability pending)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O0; origin_headline=O0; scope=libcamera; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ include/libcamera/internal/software_isp/swstats_cpu.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/include/libcamera/internal/software_isp/swstats_cpu.h b/include/libcamera/internal/software_isp/swstats_cpu.h
+index ce370e6a..648d593e 100644
+--- a/include/libcamera/internal/software_isp/swstats_cpu.h
++++ b/include/libcamera/internal/software_isp/swstats_cpu.h
+@@ -93,7 +93,7 @@ private:
+ 	 * Run stats once every 4 frames to ensure any previous
+ 	 * exposure changes have been applied.
+ 	 */
+-	static constexpr uint32_t kStatPerNumFrames = 4;
++	static constexpr uint32_t kStatPerNumFrames = 2;
+ 	/*
+ 	 * Frames of 7 MP or more (photo modes, 12-15 fps) get stats every
+ 	 * second frame so the autofocus gets twice the measurements; the
+-- 
+2.98.0
+

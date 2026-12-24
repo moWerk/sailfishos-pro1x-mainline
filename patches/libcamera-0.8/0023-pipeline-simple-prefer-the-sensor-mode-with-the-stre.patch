@@ -1,7 +1,7 @@
 From bfa44e597c878a19b72ed138fb65327a3b3536ce Mon Sep 17 00:00:00 2001
 From: moWerk <mo@mowerk.net>
 Date: Tue, 24 Nov 2026 00:13:16 +0100
-Subject: [PATCH 23/31] pipeline: simple: prefer the sensor mode with the
+Subject: [PATCH 23/36] pipeline: simple: prefer the sensor mode with the
  stream's aspect ratio
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -55,5 +55,5 @@ index 9f7a284c..749be538 100644
  		}
  
 -- 
-2.56.0
+2.98.0
 

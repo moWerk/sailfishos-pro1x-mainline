@@ -1,7 +1,7 @@
 From fe04adcf5a7ec7f64929c4d027522ba977b96d86 Mon Sep 17 00:00:00 2001
 From: moWerk <mo@mowerk.net>
 Date: Mon, 23 Nov 2026 21:17:17 +0100
-Subject: [PATCH 21/31] ipa: simple: af: brightness-normalised sharpness, local
+Subject: [PATCH 21/36] ipa: simple: af: brightness-normalised sharpness, local
  refocus
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -82,5 +82,5 @@ index 675a2c77..03b86264 100644
  
  } /* namespace ipa::softisp::algorithms */
 -- 
-2.56.0
+2.98.0
 

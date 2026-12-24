@@ -8,6 +8,8 @@ algorithms:
       # 16-bit value, libcamera uses it >> 8. 4096 = 16/255, matching the sensor helper.
       blackLevel: 4096
   - Awb:
+  # Lsc (lens shading) is installed on the test phone from vendor-derived tables and kept out of this
+  # repository until it is decided whether that data may be published (2026-12-24).
   # Colour correction per colour temperature: Qualcomm's cc13 for this module from the stock
   # vendor tuning (com.qti.tuned.lce_imx582.bin), as kabouik's Guix port extracted it. Without
   # it the colours had half their saturation. Ccm must come before Adjust.
@@ -79,3 +81,19 @@ algorithms:
       # Patch 0025: the first scan skips its first measurement(s) until the exposure is steady;
       # without it a dark scene after a bright start locked at 947 instead of ~513 (blurred).
       waitForExposure: true
+      # Refocus only once the scene is still: 6 measurements (0.4 s at 15 per second) within 10 %
+      # of the first, at most 45 (3 s). Focus is lost after 2 low measurements in a row; a scene
+      # 3 times sharper than at the lock (texture after a lock on a featureless scene) is checked.
+      settleFrames: 6
+      settleMax: 45
+      settleTolerance: 0.1
+      lostFrames: 2
+      sceneRise: 3.0
+      # A full scan whose best sharpness is under 1.25 times its lowest saw no subject (white
+      # wall, dark room; measured 1.12 on a dark screen, 3x and more on the chart): park the lens
+      # at 400 (infinity lies at ~400) instead of the noise maximum, often the near end.
+      flatRatio: 1.25
+      flatPosition: 400
+      # Skip one measurement after each scan step: the next statistics still saw the old lens
+      # position (scans locked 50-180 codes off the peak at 12 MP).
+      stepSettle: 1

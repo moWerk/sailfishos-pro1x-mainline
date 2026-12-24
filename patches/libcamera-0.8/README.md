@@ -1,4 +1,4 @@
-# libcamera 0.8.0 for the Pro1-X (Release 9.qx1050)
+# libcamera 0.8.0 for the Pro1-X (Release 13.qx1050 + 0036)
 
 The 0.7.2 series in `../libcamera/` rebased onto upstream v0.8.0, plus the zero-copy work of
 2026-12-01. Runs on the author's phone since 2026-12-01, first with kernel k6 (linux-pro1x
@@ -6,7 +6,7 @@ The 0.7.2 series in `../libcamera/` rebased onto upstream v0.8.0, plus the zero-
 2026-12-02 with QtMultimedia Release 21 (`../qtmultimedia/`, 0020 is needed for 0.8's
 location names): starts on the main camera, switching to the front camera works.
 
-Files: `0001-0032` (`git format-patch v0.8.0..`), `libcamera.spec` (Version 0.8.0, Release
+Files: `0001-0036` (`git format-patch v0.8.0..`), `libcamera.spec` (Version 0.8.0, Release
 9.qx1050, `-Dipas=softisp`), `imx582.yaml` and `s5k4h7.yaml` (installed to
 `share/libcamera/ipa/softisp/`). Build as for 0.7.2 (`packages/libcamera-qx1050/README.md`):
 patches applied in the tree, `mb2 -t <target> --snapshot=<new name> build`.
@@ -70,3 +70,17 @@ in video and photo, sometimes after about 2 s.
 
 0028 (PIX preference, as an option for CAMSS), 0029, 0030 and 0031 are general fixes; nothing
 has been sent.
+
+## 2026-12-24
+
+- 0033-0035 (Releases 10-13, already on the phone): full scans start at a tuned lens position
+  (`scanStart`), statistics every second frame below 7 MP, long lens moves ramp (`lensStepMax`).
+- 0036 (tested on the phone, not yet in an rpm): continuous AF refocuses only on a still scene
+  (`settleFrames`/`settleMax`/`settleTolerance`), focus is lost after `lostFrames` low measurements,
+  a much sharper scene after a lock is checked (`sceneRise`), a scan that saw no subject parks the
+  lens at `flatPosition` (`flatRatio`), one measurement is skipped after each scan step
+  (`stepSettle`). All keys default to the old behaviour; imx582.yaml sets them. Measured on the
+  chart rig: cold-start locks on the peak 9 of 9 (6 of 9 before), a simulated pan 7 refocuses
+  instead of 15, no more lens stuck at the near end after a dark or white field.
+- Lens shading (Lsc, the soft ISP's polynomial form) runs on the test phone from vendor-derived
+  tables; not in this repository until it is decided whether that data may be published.

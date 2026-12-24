@@ -1,7 +1,7 @@
 From 8881cb7148cd98db3652b469753f7c768d883136 Mon Sep 17 00:00:00 2001
 From: moWerk <mo@mowerk.net>
 Date: Mon, 30 Nov 2026 23:50:51 +0100
-Subject: [PATCH 28/31] pipeline: simple: Prefer a CAMSS PIX path over the RDI
+Subject: [PATCH 28/36] pipeline: simple: Prefer a CAMSS PIX path over the RDI
  paths
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -72,5 +72,5 @@ index 749be538..58103f37 100644
  		}
  	}
 -- 
-2.56.0
+2.98.0
 

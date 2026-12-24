@@ -1,7 +1,7 @@
 From d717513002d630dac6e9da36e07062f920a106b4 Mon Sep 17 00:00:00 2001
 From: Milan Zamazal <mzamazal@redhat.com>
 Date: Wed, 21 Oct 2026 09:59:47 +0200
-Subject: [PATCH 09/31] ipa: libipa: Use autofocus limits if available
+Subject: [PATCH 09/36] ipa: libipa: Use autofocus limits if available
 
 Let's try to set the maximum and the initial focusing positions rather
 than using hard-wired values.
@@ -134,5 +134,5 @@ index c23852b9..f8fc5afb 100644
  	return 0;
  }
 -- 
-2.56.0
+2.98.0
 

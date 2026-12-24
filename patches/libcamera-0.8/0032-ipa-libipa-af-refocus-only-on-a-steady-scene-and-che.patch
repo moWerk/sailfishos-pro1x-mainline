@@ -1,8 +1,8 @@
 From 07ce8a1952031f452898fc85f15ba79c7932b958 Mon Sep 17 00:00:00 2001
 From: moWerk <mo@mowerk.net>
 Date: Sat, 5 Dec 2026 16:31:10 +0100
-Subject: [PATCH] ipa: libipa: af: refocus only on a steady scene, and check a
- kept focus
+Subject: [PATCH 32/36] ipa: libipa: af: refocus only on a steady scene, and
+ check a kept focus
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -144,5 +144,5 @@ index 180ef82d..ec7ae82d 100644
  	af::Parameters params_;
  };
 -- 
-2.56.0
+2.98.0
 

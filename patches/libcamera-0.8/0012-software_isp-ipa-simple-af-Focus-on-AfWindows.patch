@@ -1,7 +1,7 @@
 From f9b29fe4e5f7ab64f969c4608ca6e6c7161ee96a Mon Sep 17 00:00:00 2001
 From: moWerk <mo@mowerk.net>
 Date: Fri, 30 Oct 2026 00:53:46 +0100
-Subject: [PATCH 12/31] software_isp: ipa: simple: af: Focus on AfWindows
+Subject: [PATCH 12/36] software_isp: ipa: simple: af: Focus on AfWindows
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -397,5 +397,5 @@ index 49769ab9..1f0d5a2a 100644
  
  void SwStatsCpu::processBayerFrame2(MappedFrameBuffer &in)
 -- 
-2.56.0
+2.98.0
 

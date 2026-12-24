@@ -1,7 +1,7 @@
 From 23d7f4096d75621f5f1f5af52c4950c2829ab52e Mon Sep 17 00:00:00 2001
 From: moWerk <mo@mowerk.net>
 Date: Mon, 30 Nov 2026 23:50:51 +0100
-Subject: [PATCH 27/31] software_isp: debayer_egl: Do not require a mapped
+Subject: [PATCH 27/36] software_isp: debayer_egl: Do not require a mapped
  input without a stats update
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -42,5 +42,5 @@ index ced1bb36..fa358dda 100644
  
  	egl_.syncOutput();
 -- 
-2.56.0
+2.98.0
 

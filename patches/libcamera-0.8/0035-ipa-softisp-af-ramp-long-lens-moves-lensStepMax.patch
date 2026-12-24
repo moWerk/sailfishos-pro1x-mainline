@@ -1,0 +1,152 @@
+From bcd46bb976bda062748f62c69b1d7bd843c73c32 Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Wed, 9 Dec 2026 01:01:05 +0100
+Subject: [PATCH 35/36] ipa: softisp: af: ramp long lens moves (lensStepMax)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A voice coil lens driven across a large part of its range in one step
+lands with a click the microphone records: on the Pro1-X a video
+recording got an audible "pflopp" whenever focus was lost and the scan
+restarted at the far end (the author's report, 2026-12-08).
+
+The optional tuning value lensStepMax limits the lens move per
+statistics frame; a longer move ramps over several frames. The
+statistics of frames taken while the lens travels are skipped, the
+algorithm measures again once it has arrived (its own settle frames
+follow). The lens position sent to the driver is kept in the new
+af::ActiveState::lens, starting at the driver's default.
+
+With lensStepMax 64 (the coarse step) the coarse scan is unchanged;
+headless on the Pro1-X a move from 1056 back to 864 at the end of a
+scan went in three steps. Not yet listened to in a recording.
+
+Disclosure: LLMGD-0 · origin O1 (author reported the click, the model wrote the change; headless test only)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O1; origin_headline=O1; scope=libcamera; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ src/ipa/libipa/af.h               |  2 ++
+ src/ipa/softisp/algorithms/af.cpp | 42 +++++++++++++++++++++++++++++++
+ src/ipa/softisp/algorithms/af.h   |  2 ++
+ src/ipa/softisp/softisp.cpp       |  2 +-
+ 4 files changed, 47 insertions(+), 1 deletion(-)
+
+diff --git a/src/ipa/libipa/af.h b/src/ipa/libipa/af.h
+index c977be01..fa1c13be 100644
+--- a/src/ipa/libipa/af.h
++++ b/src/ipa/libipa/af.h
+@@ -24,6 +24,8 @@ struct ActiveState {
+ 	uint32_t focus;
+ 	double maxVariance;
+ 	bool stable;
++	/* Position sent to the lens; trails focus while a limited move ramps */
++	uint32_t lens = 0;
+ };
+ 
+ struct Parameters {
+diff --git a/src/ipa/softisp/algorithms/af.cpp b/src/ipa/softisp/algorithms/af.cpp
+index 7a3717ed..597837aa 100644
+--- a/src/ipa/softisp/algorithms/af.cpp
++++ b/src/ipa/softisp/algorithms/af.cpp
+@@ -7,6 +7,10 @@
+ 
+ #include "af.h"
+ 
++#include <algorithm>
++
++#include <linux/v4l2-controls.h>
++
+ #include <cmath>
+ 
+ #include <libcamera/base/log.h>
+@@ -40,6 +44,13 @@ int Af::init(IPAContext &context, const ValueNode &tuningData)
+ 	params.localRefocus = tuningData["localRefocus"].get<bool>(false);
+ 	params.scanStart = tuningData["scanStart"].get<uint32_t>(params.scanStart);
+ 	waitForExposure_ = tuningData["waitForExposure"].get<bool>(false);
++	/*
++	 * A voice coil lens driven from one end of its range to the other in
++	 * a single step lands with an audible click, which video recordings
++	 * pick up (the jump back to the scan start after focus was lost).
++	 * Move at most this far per statistics frame.
++	 */
++	lensStepMax_ = tuningData["lensStepMax"].get<uint32_t>(0);
+ 	afAlgo_.setParameters(params);
+ 
+ 	/* Informs that lens controls can get focus data */
+@@ -66,6 +77,12 @@ int Af::configure(IPAContext &context, const IPAConfigInfo &configInfo)
+ 	waited_ = 0;
+ 	afAlgo_.configure(context.activeState.af, configInfo.lensControls);
+ 
++	/* The lens starts where the driver left it: its default position */
++	context.activeState.af.lens = context.activeState.af.focus;
++	const auto it = configInfo.lensControls.find(V4L2_CID_FOCUS_ABSOLUTE);
++	if (it != configInfo.lensControls.end() && !it->second.def().isNone())
++		context.activeState.af.lens = static_cast<uint32_t>(it->second.def().get<int32_t>());
++
+ 	return 0;
+ }
+ 
+@@ -136,9 +153,34 @@ void Af::process(IPAContext &context,
+ 				      << " measurements, scanning";
+ 	}
+ 
++	/*
++	 * While a limited move ramps the lens toward its target, the
++	 * statistics belong to a lens in motion: step on and measure only
++	 * once it has arrived.
++	 */
++	auto &af = context.activeState.af;
++	if (!lensStepMax_)
++		af.lens = af.focus;
++	if (af.lens != af.focus) {
++		const uint32_t dist = af.lens > af.focus ? af.lens - af.focus : af.focus - af.lens;
++		const uint32_t step = std::min(dist, lensStepMax_);
++		af.lens = af.lens > af.focus ? af.lens - step : af.lens + step;
++		metadata.set(controls::AfState, controls::AfStateScanning);
++		return;
++	}
++
+ 	if (!(mode_ == controls::AfModeAuto && context.activeState.af.stable))
+ 		afAlgo_.process(context.activeState.af, variance);
+ 
++	/* A move within the limit is sent at once; a longer one ramps from the next frame */
++	if (lensStepMax_) {
++		const uint32_t dist = af.lens > af.focus ? af.lens - af.focus : af.focus - af.lens;
++		if (dist <= lensStepMax_)
++			af.lens = af.focus;
++		else
++			LOG(IPASoftAf, Debug) << "Lens ramp " << af.lens << " -> " << af.focus;
++	}
++
+ 	metadata.set(controls::AfState, context.activeState.af.stable
+ 					? controls::AfStateFocused
+ 					: controls::AfStateScanning);
+diff --git a/src/ipa/softisp/algorithms/af.h b/src/ipa/softisp/algorithms/af.h
+index 7fc511d6..db87c8d2 100644
+--- a/src/ipa/softisp/algorithms/af.h
++++ b/src/ipa/softisp/algorithms/af.h
+@@ -49,6 +49,8 @@ private:
+ 	 * scan, the noise with it, and later lens positions look sharper.
+ 	 */
+ 	bool waitForExposure_ = false;
++	/* Largest lens move per statistics frame, 0 for none (tuning lensStepMax) */
++	uint32_t lensStepMax_ = 0;
+ 	bool scanStarted_ = false;
+ 	double lastExposure_ = 0;
+ 	unsigned int waited_ = 0;
+diff --git a/src/ipa/softisp/softisp.cpp b/src/ipa/softisp/softisp.cpp
+index f0e0a65d..ab690e99 100644
+--- a/src/ipa/softisp/softisp.cpp
++++ b/src/ipa/softisp/softisp.cpp
+@@ -375,7 +375,7 @@ void IPASoftIsp::processStats(const uint32_t frame,
+ 	if (context_.afEnabled &&
+ 	    context_.lensControls.find(V4L2_CID_FOCUS_ABSOLUTE) != context_.lensControls.end())
+ 		lensCtrls.set(V4L2_CID_FOCUS_ABSOLUTE,
+-			      static_cast<int32_t>(context_.activeState.af.focus));
++			      static_cast<int32_t>(context_.activeState.af.lens));
+ 	setSensorControls.emit(ctrls, lensCtrls);
+ }
+ 
+-- 
+2.98.0
+
