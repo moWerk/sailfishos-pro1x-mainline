@@ -1,4 +1,4 @@
-# libcamera 0.8.0 for the Pro1-X (Release 13.qx1050 + 0036)
+# libcamera 0.8.0 for the Pro1-X (Release 14.qx1050)
 
 The 0.7.2 series in `../libcamera/` rebased onto upstream v0.8.0, plus the zero-copy work of
 2026-12-01. Runs on the author's phone since 2026-12-01, first with kernel k6 (linux-pro1x
@@ -6,7 +6,7 @@ The 0.7.2 series in `../libcamera/` rebased onto upstream v0.8.0, plus the zero-
 2026-12-02 with QtMultimedia Release 21 (`../qtmultimedia/`, 0020 is needed for 0.8's
 location names): starts on the main camera, switching to the front camera works.
 
-Files: `0001-0036` (`git format-patch v0.8.0..`), `libcamera.spec` (Version 0.8.0, Release
+Files: `0001-0037` (`git format-patch v0.8.0..`), `libcamera.spec` (Version 0.8.0, Release
 9.qx1050, `-Dipas=softisp`), `imx582.yaml` and `s5k4h7.yaml` (installed to
 `share/libcamera/ipa/softisp/`). Build as for 0.7.2 (`packages/libcamera-qx1050/README.md`):
 patches applied in the tree, `mb2 -t <target> --snapshot=<new name> build`.
@@ -84,3 +84,6 @@ has been sent.
   instead of 15, no more lens stuck at the near end after a dark or white field.
 - Lens shading (Lsc, the soft ISP's polynomial form) runs on the test phone from vendor-derived
   tables; not in this repository until it is decided whether that data may be published.
+- 0037 (Release 14, k8): sensor delays for the imx582 (exposure, gain, vblank, hblank 2 frames; libcamera
+  used unverified defaults). 12 MP auto exposure settles in about 8-10 s after start instead of up to 18 s,
+  no runaway in 8 of 9 starts on the chart rig. Release 14 = 0001-0037 with this imx582.yaml.

@@ -1,0 +1,47 @@
+From 766ed47e7fc2196190587dbec8a09b3876533d51 Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Thu, 24 Dec 2026 08:25:35 +0100
+Subject: [PATCH] libcamera: camera_sensor_properties: Add imx582 sensor delays
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The imx582 had no sensor delays, so libcamera assumed the unverified
+defaults (exposure 2, gain 1). The driver writes the analogue gain
+register without a group hold, and with gain delay 1 the 12 MP
+auto exposure oscillated at startup and sometimes ran away to the
+maximum exposure for about 20 s.
+
+With exposure and gain delay 2 (vblank and hblank 2) the 3992x3000
+startup settles in 8 s in 5 of 5 runs (before: 14 to 18 s, one run of
+7 ran away), peak frame mean 115 to 129 instead of 136 to 189; 1080p
+unchanged. Values from rig tests on the F(x)tec Pro1-X, not from a
+datasheet.
+
+Disclosure: LLMGD-0 · origin O1 (author asked for the fix, the model wrote the change; rig test only)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O1; origin_headline=O1; scope=libcamera; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ src/libcamera/sensor/camera_sensor_properties.cpp | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/src/libcamera/sensor/camera_sensor_properties.cpp b/src/libcamera/sensor/camera_sensor_properties.cpp
+index ce1c7b93..edcc6dee 100644
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -363,7 +363,12 @@ const CameraSensorProperties *CameraSensorProperties::get(const std::string &sen
+ 		{ "imx582", {
+ 			.unitCellSize = { 800, 800 },
+ 			.testPatternModes = { },
+-			.sensorDelays = { },
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
+ 		} },
+ 		{ "imx708", {
+ 			.unitCellSize = { 1400, 1400 },
+-- 
+2.98.0
+
