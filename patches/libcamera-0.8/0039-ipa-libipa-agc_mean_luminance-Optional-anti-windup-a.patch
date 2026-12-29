@@ -1,0 +1,155 @@
+From e5f42585a329d2c673c52695014f990c28d9a1f8 Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Tue, 29 Dec 2026 15:31:20 +0100
+Subject: [PATCH 2/2] ipa: libipa: agc_mean_luminance: Optional anti-windup and
+ clipped step-down
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Three optional tuning keys, their defaults keep the previous behaviour:
+
+startupFrames: the number of frames that adapt at full speed (10).
+
+maxDigitalGain: the digital gain the caller applies at most. The filtered
+exposure value is then kept within what sensor and digital gain can
+deliver. The soft ISP applies no digital gain, and in a run where the
+mis-paired statistics drove the AGC to its maximum it asked for a digital
+gain of 30 and more; with the 0.2 filter that took about ten seconds of
+white frames to wind back down to the sensor limit.
+
+clippedShare, clippedStep: when at least clippedShare of the pixels are in
+the top histogram bin, step down by at least clippedStep at once instead
+of filtering. On a clipped frame the mean underestimates how far over the
+exposure is, the lower bound constraint holds the gain near 0.43, and the
+0.2 filter then recovers by only about 0.89 per statistics frame.
+
+Disclosure: LLMGD-0 · origin O0 (code by the model; not yet read by the author)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O0; origin_headline=O0; scope=code; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ src/ipa/libipa/agc_mean_luminance.cpp | 65 ++++++++++++++++++++++++---
+ src/ipa/libipa/agc_mean_luminance.h   |  4 ++
+ 2 files changed, 62 insertions(+), 7 deletions(-)
+
+diff --git a/src/ipa/libipa/agc_mean_luminance.cpp b/src/ipa/libipa/agc_mean_luminance.cpp
+index cdfca47a..0d68227e 100644
+--- a/src/ipa/libipa/agc_mean_luminance.cpp
++++ b/src/ipa/libipa/agc_mean_luminance.cpp
+@@ -9,6 +9,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <limits>
+ #include <span>
+ 
+ #include <libcamera/base/log.h>
+@@ -178,7 +179,10 @@ static constexpr unsigned int kDefaultLuxLevel = 500;
+  */
+ 
+ AgcMeanLuminance::AgcMeanLuminance()
+-	: filteredExposure_(0s), luxWarningEnabled_(true), frameCount_(0)
++	: filteredExposure_(0s), luxWarningEnabled_(true), frameCount_(0),
++	  startupFrames_(kNumStartupFrames),
++	  maxDigitalGain_(std::numeric_limits<double>::infinity()),
++	  clippedShare_(0.0), clippedStep_(0.5)
+ {
+ }
+ 
+@@ -475,6 +479,27 @@ int AgcMeanLuminance::parseTuningData(const ValueNode &tuningData)
+ 	if (ret)
+ 		return ret;
+ 
++	/*
++	 * Optional keys, their defaults keep the previous behaviour.
++	 *
++	 * startupFrames: frames that adapt at full speed after configure().
++	 * maxDigitalGain: the digital gain the caller applies at most. The
++	 * filtered exposure value is kept within what the sensor and that
++	 * gain can deliver, so it cannot wind up beyond the limits while the
++	 * frame is too dark or too bright and then take many frames to come
++	 * back. Set to 1 where no digital gain is applied.
++	 * clippedShare, clippedStep: when at least clippedShare of the pixels
++	 * are in the top histogram bin, the mean underestimates how much too
++	 * bright the frame is and the lower bound constraint holds the gain
++	 * near its yTarget, so the slow filter needs many frames. Step down
++	 * by at least clippedStep at once instead. 0 disables it.
++	 */
++	startupFrames_ = tuningData["startupFrames"].get<uint32_t>().value_or(kNumStartupFrames);
++	maxDigitalGain_ = tuningData["maxDigitalGain"].get<double>()
++				  .value_or(std::numeric_limits<double>::infinity());
++	clippedShare_ = tuningData["clippedShare"].get<double>().value_or(0.0);
++	clippedStep_ = tuningData["clippedStep"].get<double>().value_or(0.5);
++
+ 	return parseExposureModes(tuningData);
+ }
+ 
+@@ -640,7 +665,7 @@ utils::Duration AgcMeanLuminance::filterExposure(utils::Duration exposureValue)
+ 	double speed = 0.2;
+ 
+ 	/* Adapt instantly if we are in startup phase. */
+-	if (frameCount_ < kNumStartupFrames)
++	if (frameCount_ < startupFrames_)
+ 		speed = 1.0;
+ 
+ 	/*
+@@ -741,11 +766,37 @@ AgcMeanLuminance::calculateNewEv(const Params &params)
+ 
+ 	utils::Duration newExposureValue = params.effectiveExposureValue * gain;
+ 
+-	/*
+-	 * We filter the exposure value to make sure changes are not too jarring
+-	 * from frame to frame.
+-	 */
+-	newExposureValue = filterExposure(newExposureValue);
++	const Histogram &yHist = params.yHist;
++	const double clipped = yHist.total()
++				       ? static_cast<double>(yHist[yHist.bins() - 1]) / yHist.total()
++				       : 0.0;
++	if (clippedShare_ > 0 && clipped >= clippedShare_ && gain < 1.0) {
++		/*
++		 * The statistics come with the exposure that was in effect for
++		 * their frame, so repeating this step until a lower exposure
++		 * shows does not compound.
++		 */
++		newExposureValue = params.effectiveExposureValue *
++				   std::min(gain, clippedStep_);
++		filteredExposure_ = newExposureValue;
++		LOG(AgcMeanLuminance, Debug)
++			<< "Clipped " << clipped << ", step down to " << newExposureValue;
++	} else {
++		/*
++		 * We filter the exposure value to make sure changes are not too
++		 * jarring from frame to frame.
++		 */
++		newExposureValue = filterExposure(newExposureValue);
++	}
++
++	if (std::isfinite(maxDigitalGain_)) {
++		utils::Duration maxEv = exposureModeHelper.maxExposureTime() *
++					exposureModeHelper.maxGain() * maxDigitalGain_;
++		utils::Duration minEv = exposureModeHelper.minExposureTime() *
++					exposureModeHelper.minGain();
++		filteredExposure_ = std::clamp(filteredExposure_, minEv, maxEv);
++		newExposureValue = std::clamp(newExposureValue, minEv, maxEv);
++	}
+ 
+ 	frameCount_++;
+ 	return { exposureModeHelper.splitExposure(newExposureValue), yTarget };
+diff --git a/src/ipa/libipa/agc_mean_luminance.h b/src/ipa/libipa/agc_mean_luminance.h
+index f799618f..e3026b9f 100644
+--- a/src/ipa/libipa/agc_mean_luminance.h
++++ b/src/ipa/libipa/agc_mean_luminance.h
+@@ -92,6 +92,10 @@ private:
+ 	mutable bool luxWarningEnabled_;
+ 	Pwl relativeLuminanceTarget_;
+ 	uint64_t frameCount_;
++	uint32_t startupFrames_;
++	double maxDigitalGain_;
++	double clippedShare_;
++	double clippedStep_;
+ 
+ 	std::vector<AgcConstraint> additionalConstraints_;
+ 	std::map<int32_t, std::vector<AgcConstraint>> constraintModes_;
+-- 
+2.98.0
+

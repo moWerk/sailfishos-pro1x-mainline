@@ -1,0 +1,294 @@
+From 066775077f38f8e4cf4f408d8375b871409b3916 Mon Sep 17 00:00:00 2001
+From: moWerk <mo@mowerk.net>
+Date: Tue, 29 Dec 2026 15:13:33 +0100
+Subject: [PATCH 1/2] pipeline: simple: Pair statistics with the sensor
+ controls by capture time
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Without a frame start signal the simple pipeline writes the sensor
+controls as soon as the IPA sends them, and DelayedControls can only
+count requests. At 12 MP the software ISP runs at about half the sensor
+rate: captured frames wait in the internal buffers (and, presumably, the
+sensor drops frames while none is free), so the request sequence says
+nothing about how many sensor frames passed between a write and the frame
+that shows it. On the imx582 at 12 MP the statistics of request N reflect
+the write made while processing request N - 4 or N - 5 (fitted from AGC
+debug logs), DelayedControls reports the one from N - 3. The AGC then computes
+from a wrong exposure, its dead-beat startup steps overshoot and the
+exposure oscillates and can run away to a white frame for seconds.
+
+Record the time of every direct sensor write and pick, for each frame,
+the last write made before its capture timestamp minus the sensor delay
+in frame durations. The camss buffer timestamp is CLOCK_MONOTONIC at
+buffer done, the end of the frame.
+
+The soft IPA sent the exposure and gain prepare() had stored in the frame
+context when the frame was queued to the ISP, which is older than the
+result process() has just computed when several frames are queued. Send
+the newest automatic values and compute VBLANK from them.
+
+LIBCAMERA_SIMPLE_AGC_PAIR_BY_INDEX=1 restores the old behaviour of both
+for comparison, LIBCAMERA_SIMPLE_SENSOR_DELAY_OFFSET_US shifts the cutoff.
+
+Disclosure: LLMGD-0 · origin O0 (code by the model; not yet read by the author)
+LLMGD: v0.3; assurance=A0; flags=none; origin=O0; origin_headline=O0; scope=code; graded-by=claude-opus-5-5; retrieval=author-side
+---
+ src/ipa/softisp/softisp.cpp              |  28 ++++-
+ src/libcamera/pipeline/simple/simple.cpp | 125 ++++++++++++++++++++++-
+ 2 files changed, 148 insertions(+), 5 deletions(-)
+
+diff --git a/src/ipa/softisp/softisp.cpp b/src/ipa/softisp/softisp.cpp
+index ab690e99..0d2d83ee 100644
+--- a/src/ipa/softisp/softisp.cpp
++++ b/src/ipa/softisp/softisp.cpp
+@@ -14,6 +14,7 @@
+ #include <libcamera/base/file.h>
+ #include <libcamera/base/log.h>
+ #include <libcamera/base/shared_fd.h>
++#include <libcamera/base/utils.h>
+ 
+ #include <libcamera/control_ids.h>
+ #include <libcamera/controls.h>
+@@ -84,6 +85,8 @@ private:
+ 	struct IPAContext context_;
+ 	/* A previous streaming session, whose state a restart in the same mode keeps */
+ 	bool configured_ = false;
++	/* Test switch: send the prepare() values as before (see processStats()). */
++	bool legacyAgcPairing_ = false;
+ };
+ 
+ IPASoftIsp::~IPASoftIsp()
+@@ -113,6 +116,9 @@ int IPASoftIsp::init(const IPASettings &settings,
+ 	context_.sensorInfo = sensorInfo;
+ 	context_.sensorControls = sensorControls;
+ 
++	const char *legacy = utils::secure_getenv("LIBCAMERA_SIMPLE_AGC_PAIR_BY_INDEX");
++	legacyAgcPairing_ = legacy && legacy[0] == '1';
++
+ 	/* Load the tuning data file */
+ 	File file(settings.configurationFile);
+ 	if (!file.open(File::OpenModeFlag::ReadOnly)) {
+@@ -359,14 +365,30 @@ void IPASoftIsp::processStats(const uint32_t frame,
+ 		algo->process(context_, frame, frameContext, stats_, metadata);
+ 	metadataReady.emit(frame, metadata);
+ 
++	/*
++	 * frameContext.agc holds the values prepare() took when the frame was
++	 * queued to the ISP. With several frames queued that is older than
++	 * the result process() just computed, and sending it would delay
++	 * every AGC step by the depth of the queue. Send the newest automatic
++	 * values instead.
++	 */
++	uint32_t exposure = frameContext.agc.exposure;
++	double gain = frameContext.agc.gain;
++	if (!legacyAgcPairing_) {
++		const auto &agcState = context_.activeState.agc;
++		if (frameContext.agc.autoExposureEnabled)
++			exposure = agcState.automatic.exposure;
++		if (frameContext.agc.autoGainEnabled)
++			gain = agcState.automatic.gain;
++	}
++
+ 	ControlList ctrls(context_.sensorControls);
+-	agc::prepareControls(ctrls, context_.camHelper.get(),
+-			     frameContext.agc.exposure, frameContext.agc.gain);
++	agc::prepareControls(ctrls, context_.camHelper.get(), exposure, gain);
+ 	const auto &vb = context_.configuration.vblank;
+ 	if (vb.present) {
+ 		/* A frame just long enough for the exposure, never shorter than the default. */
+ 		int32_t vblank = vb.vblankDef +
+-				 std::max(0, static_cast<int32_t>(frameContext.agc.exposure) -
++				 std::max(0, static_cast<int32_t>(exposure) -
+ 						     vb.exposureAtDef);
+ 		ctrls.set(V4L2_CID_VBLANK, std::clamp(vblank, vb.vblankMin, vb.vblankMax));
+ 	}
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index c8761e2a..fa417912 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -9,6 +9,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <cmath>
++#include <deque>
+ #include <iterator>
+ #include <list>
+ #include <map>
+@@ -19,6 +20,7 @@
+ #include <stdint.h>
+ #include <string.h>
+ #include <string>
++#include <time.h>
+ #include <unordered_map>
+ #include <utility>
+ #include <vector>
+@@ -26,6 +28,7 @@
+ #include <linux/media-bus-format.h>
+ 
+ #include <libcamera/base/log.h>
++#include <libcamera/base/utils.h>
+ 
+ #include <libcamera/camera.h>
+ #include <libcamera/color_space.h>
+@@ -353,6 +356,25 @@ public:
+ 
+ 	std::unique_ptr<DelayedControls> delayedCtrls_;
+ 
++	/*
++	 * Without a frame start signal the sensor controls are written as
++	 * soon as the IPA sends them. The values in effect for a frame are
++	 * then found from the write times and the frame's capture timestamp.
++	 */
++	struct SensorWrite {
++		uint64_t time;
++		ControlList controls;
++	};
++	std::deque<SensorWrite> sensorWrites_;
++	utils::Duration lineDuration_;
++	unsigned int outputHeight_;
++	unsigned int sensorDelay_;
++	int64_t sensorDelayOffset_;
++	bool pairByIndex_;
++
++	void resetSensorWrites();
++	ControlList sensorControlsForFrame(uint32_t frame);
++
+ 	std::vector<std::unique_ptr<FrameBuffer>> conversionBuffers_;
+ 	struct RequestOutputs {
+ 		Request *request;
+@@ -599,6 +621,7 @@ SimpleCameraData::SimpleCameraData(SimplePipelineHandler *pipe,
+ 	if (sensor_->controls().count(V4L2_CID_VBLANK))
+ 		params[V4L2_CID_VBLANK] = { delays.vblankDelay, true };
+ 	delayedCtrls_ = std::make_unique<DelayedControls>(sensor_->device(), params);
++	sensorDelay_ = std::max(delays.exposureDelay, delays.gainDelay);
+ 
+ 	LOG(SimplePipeline, Debug)
+ 		<< "Found pipeline: "
+@@ -1056,8 +1079,95 @@ void SimpleCameraData::conversionOutputDone(FrameBuffer *buffer)
+ 
+ void SimpleCameraData::ispStatsReady(uint32_t frame, uint32_t bufferId)
+ {
+-	swIsp_->processStats(frame, bufferId,
+-			     delayedCtrls_->get(frame));
++	if (frameStartEmitter_ || pairByIndex_) {
++		swIsp_->processStats(frame, bufferId, delayedCtrls_->get(frame));
++		return;
++	}
++
++	swIsp_->processStats(frame, bufferId, sensorControlsForFrame(frame));
++}
++
++static uint64_t monotonicNs()
++{
++	struct timespec ts;
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	return static_cast<uint64_t>(ts.tv_sec) * 1000000000ULL + ts.tv_nsec;
++}
++
++void SimpleCameraData::resetSensorWrites()
++{
++	using namespace std::literals::chrono_literals;
++
++	sensorWrites_.clear();
++	/* The values the sensor had at start, see DelayedControls::reset(). */
++	sensorWrites_.push_back({ 0, delayedCtrls_->get(0) });
++
++	IPACameraSensorInfo info;
++	if (!sensor_->sensorInfo(&info) && info.pixelRate) {
++		lineDuration_ = info.minLineLength * 1.0s / info.pixelRate;
++		outputHeight_ = info.outputSize.height;
++	} else {
++		lineDuration_ = 0s;
++		outputHeight_ = 0;
++	}
++
++	const char *legacy = utils::secure_getenv("LIBCAMERA_SIMPLE_AGC_PAIR_BY_INDEX");
++	pairByIndex_ = legacy && legacy[0] == '1';
++	const char *offset = utils::secure_getenv("LIBCAMERA_SIMPLE_SENSOR_DELAY_OFFSET_US");
++	sensorDelayOffset_ = offset ? strtoll(offset, nullptr, 10) * 1000 : 0;
++}
++
++/*
++ * Find the sensor controls a frame was captured with.
++ *
++ * Without frame start events the controls from the IPA are written to the
++ * sensor at once, and DelayedControls can only count requests. When the
++ * software ISP runs slower than the sensor, frames queue up in the capture
++ * buffers and the sensor drops frames, so the request sequence is no measure
++ * of the sensor frames between a write and the frame it took effect on. The
++ * AGC then pairs statistics with the wrong exposure and oscillates.
++ *
++ * A control written during sensor frame k takes effect at frame k + delay.
++ * The capture timestamp marks the end of a frame, the frame started about a
++ * frame duration earlier, so the controls in effect are the last ones
++ * written before the start of the frame delay - 1 frames earlier, that is
++ * before timestamp - delay * frame duration.
++ */
++ControlList SimpleCameraData::sensorControlsForFrame(uint32_t frame)
++{
++	SimpleFrameInfo *info = frameInfo_.find(frame);
++	std::optional<int64_t> timestamp;
++	if (info)
++		timestamp = info->request->metadata().get(controls::SensorTimestamp);
++	if (!timestamp || !lineDuration_ || sensorWrites_.empty())
++		return delayedCtrls_->get(frame);
++
++	const uint64_t ts = *timestamp;
++	auto it = sensorWrites_.rbegin();
++	while (it != sensorWrites_.rend() && it->time > ts)
++		++it;
++	if (it == sensorWrites_.rend())
++		it = std::prev(sensorWrites_.rend());
++
++	int32_t vblank = 0;
++	if (it->controls.contains(V4L2_CID_VBLANK))
++		vblank = it->controls.get(V4L2_CID_VBLANK).get<int32_t>();
++	const utils::Duration frameDuration = (outputHeight_ + vblank) * lineDuration_;
++	const int64_t cutoff = static_cast<int64_t>(ts) -
++			       static_cast<int64_t>(sensorDelay_ * frameDuration.get<std::nano>()) +
++			       sensorDelayOffset_;
++
++	while (std::next(it) != sensorWrites_.rend() &&
++	       static_cast<int64_t>(it->time) > cutoff)
++		++it;
++
++	LOG(SimplePipeline, Debug)
++		<< "Frame " << frame << " captured at " << ts
++		<< " uses controls written at " << it->time
++		<< " (" << (static_cast<int64_t>(ts) - static_cast<int64_t>(it->time)) / 1000
++		<< " us before, cutoff " << (static_cast<int64_t>(ts) - cutoff) / 1000 << " us)";
++
++	return it->controls;
+ }
+ 
+ void SimpleCameraData::metadataReady(uint32_t frame, const ControlList &metadata)
+@@ -1086,6 +1196,16 @@ void SimpleCameraData::setSensorControls(const ControlList &sensorControls,
+ 	if (!frameStartEmitter_) {
+ 		ControlList ctrls(sensorControls);
+ 		sensor_->setControls(&ctrls);
++
++		ControlList state(sensorWrites_.empty() ? ControlList(sensor_->controls())
++							: sensorWrites_.back().controls);
++		state.merge(sensorControls, ControlList::MergePolicy::OverwriteExisting);
++		const uint64_t now = monotonicNs();
++		LOG(SimplePipeline, Debug)
++			<< "Sensor controls written at " << now;
++		sensorWrites_.push_back({ now, std::move(state) });
++		while (sensorWrites_.size() > 64)
++			sensorWrites_.pop_front();
+ 	}
+ 
+ 	/*
+@@ -1809,6 +1929,7 @@ int SimplePipelineHandler::start(Camera *camera, [[maybe_unused]] const ControlL
+ 	video->bufferReady.connect(data, &SimpleCameraData::imageBufferReady);
+ 
+ 	data->delayedCtrls_->reset();
++	data->resetSensorWrites();
+ 	if (frameStartEmitter) {
+ 		ret = frameStartEmitter->setFrameStartEnabled(true);
+ 		if (ret) {
+-- 
+2.98.0
+

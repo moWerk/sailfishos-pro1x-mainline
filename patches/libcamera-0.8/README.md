@@ -94,3 +94,11 @@ has been sent.
   relativeLuminanceTarget 0.104 with an AeConstraintMode lower bound (subject level as before). Grey
   patches neutral, ColorChecker dE 4.2 -> 3.2 (1080p), 5.4 -> 3.1 (12 MP). Tuning tools and numbers:
   the camera session report of 2026-12-24.
+- 0038/0039 (k9 candidate, on the developers' phone as 0.8.0-18): CAMSS gives no frame-start event, so the
+  simple pipeline paired each frame's statistics with the sensor controls of the wrong request; with the soft
+  ISP lagging the sensor at 12 MP (about 13 of 24 fps processed) the AGC saw dark frames as long exposures and
+  ran away to a white image for seconds. 0038 pairs statistics with the sensor writes by capture time and sends
+  the newest AGC values; 0039 adds optional AGC keys (startupFrames, maxDigitalGain, clippedShare/clippedStep),
+  all off by default. 12 MP startup in daylight: runaway 0 of 10 (10 of 10 before under load), settled in
+  1.25-1.75 s instead of 2.5-6 s; 1080p unchanged. (coarseFullScan, 0.8.0-16, is NOT in this set: it
+  focused on a close object at the frame edge in a garden scene.)
