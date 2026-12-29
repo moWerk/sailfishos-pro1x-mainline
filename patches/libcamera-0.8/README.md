@@ -100,5 +100,5 @@ has been sent.
   ran away to a white image for seconds. 0038 pairs statistics with the sensor writes by capture time and sends
   the newest AGC values; 0039 adds optional AGC keys (startupFrames, maxDigitalGain, clippedShare/clippedStep),
   all off by default. 12 MP startup in daylight: runaway 0 of 10 (10 of 10 before under load), settled in
-  1.25-1.75 s instead of 2.5-6 s; 1080p unchanged. (coarseFullScan, 0.8.0-16, is NOT in this set: it
-  focused on a close object at the frame edge in a garden scene.)
+  1.25-1.75 s instead of 2.5-6 s; 1080p unchanged. (coarseFullScan, 0.8.0-16, is not in this set yet:
+  still being tested.)
